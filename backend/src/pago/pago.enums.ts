@@ -1,0 +1,14 @@
+export enum PagoEstado {
+  PENDIENTE = 'PENDIENTE',
+  APROBADO = 'APROBADO',
+  RECHAZADO = 'RECHAZADO',
+  ERROR = 'ERROR',
+}
+
+export enum PagoMetodo {
+  QR = 'QR',
+  TRANSFERENCIA = 'TRANSFERENCIA',
+  TARJETA = 'TARJETA',
+}
+
+export const ESTADOS_RESERVA_PENDIENTE_PAGO = ['PENDIENTE', 'PENDIENTE_PAGO'] as const;

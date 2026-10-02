@@ -1,0 +1,75 @@
+CUENTAS DE PRUEBA — SISTEMA DE GESTIÓN DE CANCHAS
+USO INTERNO DEL GRUPO — NO PUBLICAR EN UN REPOSITORIO PÚBLICO
+
+USUARIOS DEL REPOSITORIO ORIGINAL
+Fuente: dump gestion_usuarios.sql del repositorio Grupo4_Canchas,
+commit 126ed98cc4ebb09247afd03c1920e889edc7933b.
+Registros recuperados: 34 (1 Administrador, 10 Empleados, 23 Clientes).
+
+ADMINISTRADOR
+- Rober Callosaya Anderson | admin@gmail.com | Activo | correo pendiente
+
+EMPLEADO
+- Ana Quispe Mamani | empleado01@example.com | Activo | correo pendiente
+- Luis Choque Flores | empleado02@example.com | Activo | correo pendiente
+- María Condori Rojas | empleado03@example.com | Activo | correo pendiente
+- Carlos Vargas Pérez | empleado04@example.com | Activo | correo pendiente
+- Daniela Mendoza López | empleado05@example.com | Activo | correo pendiente
+- José Apaza Fernández | empleado06@example.com | Activo | correo pendiente
+- Paola Gutiérrez Sánchez | empleado07@example.com | Activo | correo pendiente
+- Miguel Ticona Cruz | empleado08@example.com | Activo | correo pendiente
+- Valeria Salazar Torres | empleado09@example.com | Activo | correo pendiente
+- Jorge Ramírez Castro | empleado10@example.com | Activo | correo pendiente
+
+CLIENTE
+- Ana Prueba Demo | ana.prueba@example.com | Activo | correo pendiente
+- Lucía Paredes Molina | cliente01@example.com | Activo | correo pendiente
+- Pedro Ríos Aguilar | cliente02@example.com | Activo | correo pendiente
+- Sofía Flores Vega | cliente03@example.com | Activo | correo pendiente
+- Andrés Mamani Lima | cliente04@example.com | Activo | correo pendiente
+- Camila Torres Rojas | cliente05@example.com | Activo | correo pendiente
+- Diego López Quispe | cliente06@example.com | Activo | correo pendiente
+- Elena Castro Mendoza | cliente07@example.com | Activo | correo pendiente
+- Fernando Sánchez Choque | cliente08@example.com | Activo | correo pendiente
+- Gabriela Vega Condori | cliente09@example.com | Activo | correo pendiente
+- Héctor Molina Pérez | cliente10@example.com | Activo | correo pendiente
+- Isabel Aguilar Flores | cliente11@example.com | Activo | correo pendiente
+- Javier Cruz Salazar | cliente12@example.com | Activo | correo pendiente
+- Karina Rojas Ticona | cliente13@example.com | Activo | correo pendiente
+- Leonardo Pérez Vargas | cliente14@example.com | Activo | correo pendiente
+- Natalia Fernández Ramírez | cliente15@example.com | Activo | correo pendiente
+- Óscar Lima Paredes | cliente16@example.com | Activo | correo pendiente
+- Patricia Mendoza Castro | cliente17@example.com | Activo | correo pendiente
+- Ricardo Salazar Gutiérrez | cliente18@example.com | Activo | correo pendiente
+- Teresa Choque Apaza | cliente19@example.com | Activo | correo pendiente
+- Víctor Quispe Sánchez | cliente20@example.com | Activo | correo pendiente
+- Diego Prueba Demo | diego.prueba@example.com | Activo | correo pendiente
+- Luis Aparicio Aparicio | duicornista@gmail.com | Activo | correo verificado
+
+Las cuentas originales conservan sus hashes bcrypt para que el acceso siga siendo
+compatible con el origen. Las contraseñas no se pueden recuperar ni se muestran en
+este archivo. Los tokens de verificación temporales se excluyeron; el estado de
+verificación del correo sí se conservó.
+
+CUENTAS DEMO ADICIONALES
+Contraseña compartida: Demo1234! (solo desarrollo/pruebas; cambiar antes de un despliegue real).
+
+ADMINISTRADOR
+- Administrador Demo Sistema | admin@canchas.local
+- Laura Administradora Analítica | admin.analitica@canchas.local
+
+EMPLEADO
+- Empleado Demo Sistema | empleado@canchas.local
+- Mateo Cancha Operaciones | empleado.demo2@canchas.local
+
+CLIENTE
+- Cliente Demo Sistema | cliente@canchas.local
+- Valeria Partido Demo | cliente.demo2@canchas.local
+
+El sistema conserva los roles, el esquema y las validaciones del módulo original:
+ADMINISTRADOR, EMPLEADO y CLIENTE. El registro público sigue creando CLIENTE.
+Las seis cuentas sintéticas adicionales están en estado Activo y se usan solo para pruebas internas.
+Las cuentas originales adicionales se incorporan mediante
+backend/db/seed/003_usuarios_originales.sql. La importación es idempotente por
+identificador. El instalador normaliza primero los celulares ficticios de las seis
+cuentas sintéticas para preservar los datos originales sin colisiones.
