@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, ParseIntPipe, UseGuards } from '@nestjs/common';
 import { DetalleReservaService } from './detalle_reserva.service';
 import { CreateDetalleReservaDto } from './dto/create-detalle_reserva.dto';
 import { UpdateDetalleReservaDto } from './dto/update-detalle_reserva.dto';
@@ -24,19 +24,19 @@ export class DetalleReservaController {
 
   @Get(':id')
   @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
-  findOne(@Param('id') id: string) {
-    return this.detalleReservaService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.detalleReservaService.findOne(id);
   }
 
   @Patch(':id')
   @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
-  update(@Param('id') id: string, @Body() updateDetalleReservaDto: UpdateDetalleReservaDto) {
-    return this.detalleReservaService.update(+id, updateDetalleReservaDto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() updateDetalleReservaDto: UpdateDetalleReservaDto) {
+    return this.detalleReservaService.update(id, updateDetalleReservaDto);
   }
 
   @Delete(':id')
   @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
-  remove(@Param('id') id: string) {
-    return this.detalleReservaService.remove(+id);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.detalleReservaService.remove(id);
   }
 }

@@ -4,6 +4,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   Patch,
   Post,
   Put,
@@ -33,7 +34,9 @@ interface RequestWithUser extends Request {
 @Controller('auth')
 export class AuthController {
   constructor(
+    @Inject(AuthService)
     private readonly authService: AuthService,
+    @Inject(VerificationService)
     private readonly verification: VerificationService,
   ) {}
 

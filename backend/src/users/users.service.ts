@@ -46,6 +46,7 @@ export class UsersService {
   }
 
   private normalizarCorreo(correo: string): string {
+    if (typeof correo !== 'string') return '';
     return correo.trim().toLowerCase();
   }
 
@@ -180,8 +181,11 @@ export class UsersService {
     rolForzado?: UserRole,
     enviarCorreo = true,
   ): Promise<Omit<User, 'password_hash'>> {
-    const correo = this.normalizarCorreo(createUserDto.correo);
-    const celular = createUserDto.celular.trim();
+    const correo = this.normalizarCorreo(createUserDto?.correo);
+    const celular = typeof createUserDto?.celular === 'string' ? createUserDto.celular.trim() : '';
+    if (!correo || !celular) {
+      throw new BadRequestException('El correo y el celular son obligatorios.');
+    }
 
     // RF02: duplicidad de correo Y celular verificada contra la BD.
     await this.validarDuplicados(correo, celular);
@@ -226,8 +230,10 @@ export class UsersService {
 
   /** Uso interno del login (RF03). */
   async findEntityByCorreo(correo: string): Promise<User | null> {
+    const normalizado = this.normalizarCorreo(correo);
+    if (!normalizado) return null;
     return this.userRepository.findOne({
-      where: { correo: this.normalizarCorreo(correo) },
+      where: { correo: normalizado },
     });
   }
 
@@ -343,7 +349,7 @@ export class UsersService {
     id: string,
     dto: UpdateUserDto,
   ): Promise<Omit<User, 'password_hash'>> {
-    if (dto.rol || dto.estado || dto.password) {
+    if (dto.rol !== undefined || dto.estado !== undefined || dto.password !== undefined) {
       throw new BadRequestException(
         'El rol EMPLEADO solo puede actualizar datos de contacto de clientes',
       );
@@ -418,7 +424,8 @@ export class UsersService {
    * celular. RNF04: TypeORM envía el patrón como parámetro (sin concatenar SQL).
    */
   async getDirectory(search?: string): Promise<Omit<User, 'password_hash'>[]> {
-    const termino = search?.trim();
+    const crudo = Array.isArray(search) ? search[0] : search;
+    const termino = typeof crudo === 'string' ? crudo.trim() : '';
 
     if (!termino) {
       const clientes = await this.userRepository.find({

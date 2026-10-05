@@ -40,12 +40,14 @@ function fechaInicial() {
   return formatoFecha(fecha);
 }
 
-function moneda(valor: number) {
-  return `Bs. ${Number(valor || 0).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+function moneda(valor: unknown) {
+  const n = Number(valor);
+  return `Bs. ${(Number.isFinite(n) ? n : 0).toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function numero(valor: number) {
-  return Number(valor || 0).toLocaleString("es-BO", { maximumFractionDigits: 2 });
+function numero(valor: unknown) {
+  const n = Number(valor);
+  return (Number.isFinite(n) ? n : 0).toLocaleString("es-BO", { maximumFractionDigits: 2 });
 }
 
 function TarjetaIndicador({ etiqueta, valor, detalle }: { etiqueta: string; valor: string | number; detalle: string }) {
@@ -223,16 +225,16 @@ export default function AnaliticaPage() {
                 <>
                   <div className={styles.forecastGrid}>
                     <article className={`${styles.forecastCard} ${styles.forecastGreen}`}>
-                      <span>Demanda estimada</span><strong>{numero(predictivos.demandaFutura.reservasEstimadas)} reservas</strong><small>Promedio diario del período seleccionado</small>
+                      <span>Demanda estimada</span><strong>{numero(predictivos.demandaFutura?.reservasEstimadas)} reservas</strong><small>Promedio diario del período seleccionado</small>
                     </article>
                     <article className={`${styles.forecastCard} ${styles.forecastBlue}`}>
-                      <span>Ingresos pagados estimados</span><strong>{moneda(predictivos.proyeccionIngresos.ingresosEstimados)}</strong><small>Basado en pagos aprobados del período</small>
+                      <span>Ingresos pagados estimados</span><strong>{moneda(predictivos.proyeccionIngresos?.ingresosEstimados)}</strong><small>Basado en pagos aprobados del período</small>
                     </article>
                     <article className={`${styles.forecastCard} ${styles.forecastGold}`}>
-                      <span>Variación entre precios actuales</span><strong>{Math.round(predictivos.indicadorCambioPrecio.indiceVariacionPrecios * 100)}%</strong><small>Indicador de dispersión; no es una probabilidad</small>
+                      <span>Variación entre precios actuales</span><strong>{Math.round((Number(predictivos.indicadorCambioPrecio?.indiceVariacionPrecios) || 0) * 100)}%</strong><small>Indicador de dispersión; no es una probabilidad</small>
                     </article>
                   </div>
-                  <p className={styles.methodNote}>{predictivos.metodologia} {predictivos.datosSuficientes ? "" : "El período tiene pocas o ninguna reserva para estimar la demanda."} {predictivos.indicadorCambioPrecio.interpretacion}</p>
+                  <p className={styles.methodNote}>{predictivos.metodologia ?? "Sin metodología disponible."} {predictivos.datosSuficientes ? "" : "El período tiene pocas o ninguna reserva para estimar la demanda."} {predictivos.indicadorCambioPrecio?.interpretacion ?? ""}</p>
                 </>
               ) : <p className={styles.empty}>No se pudieron cargar las estimaciones.</p>}
             </section>
@@ -240,16 +242,16 @@ export default function AnaliticaPage() {
             <section className={styles.statsGrid} aria-label="Estadísticas">
               <article className={styles.panel}>
                 <div className={styles.panelHeading}><div><p className={styles.eyebrow}>RESERVAS</p><h2>Actividad diaria</h2></div><span className={styles.panelUnit}>reservas</span></div>
-                <Barras etiqueta="Reservas por día" filas={actividad.map((fila) => ({ etiqueta: fila.fecha.slice(0, 10), valor: fila.cantidad }))} vacio="No hay actividad de reservas en este período." />
+                <Barras etiqueta="Reservas por día" filas={actividad.map((fila) => ({ etiqueta: String(fila.fecha ?? '').slice(0, 10) || '—', valor: Number(fila.cantidad) || 0 }))} vacio="No hay actividad de reservas en este período." />
               </article>
               <article className={styles.panel}>
                 <div className={styles.panelHeading}><div><p className={styles.eyebrow}>RESERVAS</p><h2>Reservas por estado</h2></div><span className={styles.panelUnit}>registros</span></div>
-                <Barras etiqueta="Reservas agrupadas por estado" filas={reservas.map((fila) => ({ etiqueta: fila.estado, valor: fila.cantidad }))} vacio="No hay reservas para agrupar por estado." />
+                <Barras etiqueta="Reservas agrupadas por estado" filas={reservas.map((fila) => ({ etiqueta: fila.estado ?? '—', valor: Number(fila.cantidad) || 0 }))} vacio="No hay reservas para agrupar por estado." />
               </article>
               <article className={styles.panel}>
                 <div className={styles.panelHeading}><div><p className={styles.eyebrow}>PAGOS</p><h2>Estado de pagos</h2></div><span className={styles.panelUnit}>intentos</span></div>
-                <Barras etiqueta="Pagos por estado" filas={(pagos?.datos ?? []).map((fila) => ({ etiqueta: fila.estado, valor: fila.cantidad }))} formatoValor={(dato) => numero(dato)} vacio={pagos?.mensaje ?? "No hay pagos en este período."} />
-                {!!pagos?.datos.length && <div className={styles.dataFootnote}>Montos por estado: {pagos.datos.map((fila) => `${fila.estado}: ${moneda(fila.monto)}`).join(" · ")}</div>}
+                <Barras etiqueta="Pagos por estado" filas={(pagos?.datos ?? []).map((fila) => ({ etiqueta: fila.estado ?? '—', valor: Number(fila.cantidad) || 0 }))} formatoValor={(dato) => numero(dato)} vacio={pagos?.mensaje ?? "No hay pagos en este período."} />
+                {!!pagos?.datos.length && <div className={styles.dataFootnote}>Montos por estado: {pagos.datos.map((fila) => `${fila.estado ?? '—'}: ${moneda(fila.monto)}`).join(" · ")}</div>}
               </article>
               <article className={styles.panel}>
                 <div className={styles.panelHeading}><div><p className={styles.eyebrow}>CLIENTES</p><h2>Uso del sistema</h2></div><span className={styles.panelUnit}>{periodo?.desde} — {periodo?.hasta}</span></div>
@@ -262,8 +264,8 @@ export default function AnaliticaPage() {
               </article>
               <article className={styles.panel}>
                 <div className={styles.panelHeading}><div><p className={styles.eyebrow}>CANCHAS</p><h2>Reservas por cancha</h2></div><span className={styles.panelUnit}>reservas</span></div>
-                <Barras etiqueta="Reservas por cancha" filas={canchas.map((fila) => ({ etiqueta: fila.cancha, valor: fila.reservas }))} vacio="No hay canchas o reservas para este período." />
-                {!!canchas.length && <div className={styles.dataFootnote}>Ingresos pagados por cancha: {canchas.map((fila) => `${fila.cancha}: ${moneda(fila.ingresos)}`).join(" · ")}</div>}
+                <Barras etiqueta="Reservas por cancha" filas={canchas.map((fila) => ({ etiqueta: fila.cancha ?? '—', valor: Number(fila.reservas) || 0 }))} vacio="No hay canchas o reservas para este período." />
+                {!!canchas.length && <div className={styles.dataFootnote}>Ingresos pagados por cancha: {canchas.map((fila) => `${fila.cancha ?? '—'}: ${moneda(fila.ingresos)}`).join(" · ")}</div>}
               </article>
             </section>
             <p className={styles.disclaimer}>Las cifras históricas se calculan con los registros disponibles. Los pagos provienen de un simulador y no representan transacciones bancarias. Las estimaciones usan promedios simples, no incluyen intervalos de confianza y no garantizan resultados futuros.</p>

@@ -22,6 +22,12 @@ export class EventoService {
   }
 
   async create(dto: CreateEventoDto, administradorId: string) {
+    if (!administradorId) {
+      throw new BadRequestException('No se pudo identificar al administrador.');
+    }
+    if (!dto?.fecha_inicio || !dto?.fecha_fin || !dto?.hora_inicio || !dto?.hora_fin) {
+      throw new BadRequestException('El rango de fechas u horas del evento no es válido.');
+    }
     if (dto.fecha_fin < dto.fecha_inicio || dto.hora_fin <= dto.hora_inicio) {
       throw new BadRequestException('El rango de fechas u horas del evento no es válido.');
     }

@@ -46,6 +46,7 @@ export class CanchaService {
 
     const cancha = this.canchaRepo.create({
       ...dto,
+      cubierta: dto.cubierta ?? 'NO',
       estado: (dto.estado as EstadoCancha) ?? EstadoCancha.DISPONIBLE,
     });
     return this.canchaRepo.save(cancha);
@@ -94,10 +95,10 @@ export class CanchaService {
 
     return canchas.map((cancha) => ({
       cod_cancha: cancha.codCancha,
-      nombre: cancha.nombreCancha,
-      tipo: cancha.tipoCancha,
-      superficie: cancha.tipoSuelo,
-      precio_hora: Number(cancha.precioHora),
+      nombre: cancha.nombreCancha ?? '',
+      tipo: cancha.tipoCancha ?? '',
+      superficie: cancha.tipoSuelo ?? '',
+      precio_hora: Number.isFinite(Number(cancha.precioHora)) ? Number(cancha.precioHora) : 0,
       cubierta: cancha.cubierta ?? null,
       estado: cancha.estado,
     }));

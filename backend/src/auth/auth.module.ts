@@ -26,6 +26,7 @@ import { UsersModule } from '../users/users.module';
  */
 @Module({
   imports: [
+    ConfigModule,
     UsersModule,
     MailModule, // <--- YA LO TIENES IMPORTADO: Esto inyecta el VerificationService
     PassportModule.register({ defaultStrategy: 'jwt' }),

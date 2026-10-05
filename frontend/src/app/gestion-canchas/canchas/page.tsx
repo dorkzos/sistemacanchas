@@ -79,12 +79,12 @@ export default function CanchasPage() {
   const abrirModalEditar = (cancha: Cancha) => {
     setCanchaEditando(cancha);
     setFormData({
-      nombre: cancha.nombre,
-      tipo: cancha.tipo,
-      superficie: cancha.superficie,
-      precio_hora: cancha.precio_hora.toString(),
-      cubierta: cancha.cubierta,
-      estado: cancha.estado,
+      nombre: cancha.nombre ?? '',
+      tipo: cancha.tipo ?? '',
+      superficie: cancha.superficie ?? '',
+      precio_hora: cancha.precio_hora?.toString() ?? '',
+      cubierta: cancha.cubierta ?? 'NO',
+      estado: cancha.estado ?? 'disponible',
     });
     setMostrarModal(true);
   };
@@ -280,11 +280,11 @@ export default function CanchasPage() {
                       #{c.cod_cancha}
                     </td>
                     <td style={{ padding: "14px 16px", fontWeight: 600 }}>
-                      {c.nombre}
+                      {c.nombre || '—'}
                     </td>
-                    <td style={{ padding: "14px 16px" }}>{c.tipo}</td>
-                    <td style={{ padding: "14px 16px" }}>{c.superficie}</td>
-                    <td style={{ padding: "14px 16px" }}>{c.cubierta}</td>
+                    <td style={{ padding: "14px 16px" }}>{c.tipo || '—'}</td>
+                    <td style={{ padding: "14px 16px" }}>{c.superficie || '—'}</td>
+                    <td style={{ padding: "14px 16px" }}>{c.cubierta || '—'}</td>
                     <td
                       style={{
                         padding: "14px 16px",
@@ -292,7 +292,7 @@ export default function CanchasPage() {
                         fontWeight: 600,
                       }}
                     >
-                      Bs. {c.precio_hora}
+                      Bs. {Number.isFinite(Number(c.precio_hora)) ? Number(c.precio_hora).toFixed(2) : '0.00'}
                     </td>
                     <td style={{ padding: "14px 16px" }}>
                       <span
@@ -315,7 +315,7 @@ export default function CanchasPage() {
                               : "#991b1b",
                         }}
                       >
-                        {c.estado}
+                        {c.estado || '—'}
                       </span>
                     </td>
                     <td style={{ padding: "14px 16px", textAlign: "right" }}>

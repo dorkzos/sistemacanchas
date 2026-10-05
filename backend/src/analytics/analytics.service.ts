@@ -78,7 +78,7 @@ export class AnalyticsService {
       rango,
       disponible,
       datos,
-      mensaje: disponible ? undefined : 'No hay reservas en el período seleccionado.',
+      mensaje: disponible ? null : 'No hay reservas en el período seleccionado.',
     };
   }
 
@@ -92,7 +92,7 @@ export class AnalyticsService {
       rango,
       disponible: filas.length > 0,
       datos: filas.map((fila) => ({ estado: fila.estado, cantidad: this.numero(fila.cantidad), monto: this.numero(fila.monto) })),
-      mensaje: filas.length > 0 ? undefined : 'Aún no existen datos de pagos disponibles para el período seleccionado.',
+      mensaje: filas.length > 0 ? null : 'Aún no existen datos de pagos disponibles para el período seleccionado.',
     };
   }
 

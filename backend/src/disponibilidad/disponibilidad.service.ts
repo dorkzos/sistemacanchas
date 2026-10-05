@@ -63,7 +63,7 @@ export class DisponibilidadService {
       where: { codCancha },
       relations: { horario: true },
     });
-    return registros.map((r) => r.horario);
+    return registros.map((r) => r.horario).filter((h): h is Horario => !!h);
   }
 
   // RC-10: punto de integración con Reservas — dado cancha + horario,

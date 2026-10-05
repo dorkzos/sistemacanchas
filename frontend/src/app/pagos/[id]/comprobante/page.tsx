@@ -5,7 +5,10 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { PagosService, PagoApi } from "@/services/api";
 
-const dinero = (valor: number | string | undefined) => `Bs. ${Number(valor ?? 0).toFixed(2)}`;
+const dinero = (valor: number | string | null | undefined) => {
+  const n = Number(valor);
+  return `Bs. ${(Number.isFinite(n) ? n : 0).toFixed(2)}`;
+};
 const fecha = (valor?: string) => valor ? new Date(valor).toLocaleString("es-BO") : "—";
 
 export default function ComprobantePagoPage() {
@@ -46,7 +49,7 @@ export default function ComprobantePagoPage() {
       <article style={{ maxWidth: 780, margin: "0 auto", background: "white", padding: 36, borderRadius: 12, boxShadow: "0 6px 24px rgba(15,23,42,.08)" }}>
         <header style={{ display: "flex", justifyContent: "space-between", gap: 20, borderBottom: "2px solid #d8eee0", paddingBottom: 20 }}>
           <div><p style={{ color: "#146c43", fontSize: 13, fontWeight: 700, margin: "0 0 8px" }}>SISTEMA DE GESTIÓN DE CANCHAS DEPORTIVAS</p><h1 style={{ margin: 0 }}>Comprobante de pago</h1><p style={{ color: "#64748b", marginBottom: 0 }}>Documento generado para un pago aprobado.</p></div>
-          <div style={{ textAlign: "right" }}><strong style={{ display: "block", color: "#14532d" }}>{pago.comprobante.codigoUnico}</strong><span style={{ color: "#64748b", fontSize: 13 }}>Pago aprobado</span></div>
+          <div style={{ textAlign: "right" }}><strong style={{ display: "block", color: "#14532d" }}>{pago.comprobante.codigoUnico ?? "—"}</strong><span style={{ color: "#64748b", fontSize: 13 }}>Pago aprobado</span></div>
         </header>
         <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))", gap: 18, padding: "24px 0", borderBottom: "1px solid #e2e8f0" }}>
           <div><span style={{ display: "block", color: "#64748b", fontSize: 13 }}>Monto pagado</span><strong>{dinero(pago.monto)}</strong></div>
@@ -59,7 +62,7 @@ export default function ComprobantePagoPage() {
         <section style={{ paddingTop: 22 }}>
           <h2 style={{ fontSize: 18 }}>Detalle de reserva</h2>
           <table style={{ width: "100%", borderCollapse: "collapse" }}><thead><tr style={{ background: "#eaf6ee", textAlign: "left" }}>{["Cancha", "Horario", "Subtotal"].map((item) => <th key={item} style={{ padding: 11 }}>{item}</th>)}</tr></thead><tbody>
-            {(reserva?.detalles ?? []).map((detalle, index) => <tr key={`${detalle.hora_inicio}-${index}`} style={{ borderBottom: "1px solid #e2e8f0" }}><td style={{ padding: 11 }}>{detalle.cancha?.nombreCancha ?? "Cancha deportiva"}</td><td style={{ padding: 11 }}>{detalle.hora_inicio ?? "—"}–{detalle.hora_fin ?? "—"}</td><td style={{ padding: 11 }}>{dinero(detalle.subtotal)}</td></tr>)}
+            {(reserva?.detalles ?? []).map((detalle, index) => <tr key={`${detalle.hora_inicio ?? 'sin-hora'}-${detalle.hora_fin ?? 'sin-fin'}-${index}`} style={{ borderBottom: "1px solid #e2e8f0" }}><td style={{ padding: 11 }}>{detalle.cancha?.nombreCancha ?? "Cancha deportiva"}</td><td style={{ padding: 11 }}>{detalle.hora_inicio ?? "—"}–{detalle.hora_fin ?? "—"}</td><td style={{ padding: 11 }}>{dinero(detalle.subtotal)}</td></tr>)}
           </tbody></table>
         </section>
         <footer style={{ borderTop: "1px solid #e2e8f0", marginTop: 22, paddingTop: 16, color: "#64748b", fontSize: 13 }}>Emitido: {fecha(pago.comprobante.fechaEmision)}. El comprobante acredita el resultado aprobado del simulador de pagos del sistema.</footer>

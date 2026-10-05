@@ -59,7 +59,7 @@ export class User {
   // -----------------------------------------------------------------------
   // CAMPOS DE VERIFICACIÓN DE CORREO (Tuyos)
   // -----------------------------------------------------------------------
-  @Column({ default: false })
+  @Column({ type: 'boolean', default: false })
   correo_verificado: boolean;
 
   @Column({ type: 'varchar', nullable: true, select: false })

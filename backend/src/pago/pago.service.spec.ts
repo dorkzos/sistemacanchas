@@ -47,7 +47,7 @@ describe('PagoService', () => {
         { provide: getRepositoryToken(Reserva), useValue: reservas },
         { provide: getRepositoryToken(DetalleReserva), useValue: detalles },
         { provide: getRepositoryToken(Comprobante), useValue: repositorio() },
-        { provide: getDataSourceToken(), useValue: { transaction: (callback) => callback(manager) } },
+        { provide: getDataSourceToken(), useValue: { transaction: (callback: (m: unknown) => unknown) => callback(manager) } },
         { provide: PAYMENT_GATEWAY, useValue: gateway },
         { provide: NotificacionService, useValue: notificaciones },
       ],

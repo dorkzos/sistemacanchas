@@ -2,6 +2,7 @@ import {
   CanActivate,
   ExecutionContext,
   ForbiddenException,
+  Inject,
   Injectable,
   SetMetadata,
 } from '@nestjs/common';
@@ -29,7 +30,7 @@ export class JwtAuthGuard extends AuthGuard('jwt') {}
  */
 @Injectable()
 export class RolesGuard implements CanActivate {
-  constructor(private readonly reflector: Reflector) {}
+  constructor(@Inject(Reflector) private readonly reflector: Reflector) {}
 
   canActivate(context: ExecutionContext): boolean {
     const rolesRequeridos = this.reflector.getAllAndOverride<UserRole[]>(

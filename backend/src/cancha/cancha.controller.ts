@@ -9,6 +9,7 @@ import {
   Query,
   ParseIntPipe,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { CanchaService } from './cancha.service';
 import { CreateCanchaDto } from './dto/create-cancha.dto';
@@ -21,7 +22,10 @@ import { UserRole } from '../users/entities/user.entity';
 @Controller('canchas')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class CanchaController {
-  constructor(private readonly canchaService: CanchaService) {}
+  constructor(
+    @Inject(CanchaService)
+    private readonly canchaService: CanchaService,
+  ) {}
 
   // R-1: POST /canchas  (solo administrador -> ver nota de seguridad al final)
   @Post()

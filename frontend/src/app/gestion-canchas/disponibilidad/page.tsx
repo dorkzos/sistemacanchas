@@ -125,7 +125,7 @@ export default function DisponibilidadPage() {
             >
               <option value="">Seleccione cancha...</option>
               {canchas.map((c) => (
-                <option key={c.cod_cancha} value={c.cod_cancha}>{c.nombre}</option>
+                <option key={c.cod_cancha} value={c.cod_cancha}>{c.nombre || `Cancha #${c.cod_cancha}`}</option>
               ))}
             </select>
           </div>
@@ -140,7 +140,7 @@ export default function DisponibilidadPage() {
             >
               <option value="">Seleccione horario...</option>
               {horarios.map((h) => (
-                <option key={h.cod_horario} value={h.cod_horario}>{h.hora_inicio} - {h.hora_fin}</option>
+                <option key={h.cod_horario} value={h.cod_horario}>{h.hora_inicio ?? '—'} - {h.hora_fin ?? '—'}</option>
               ))}
             </select>
           </div>
@@ -168,7 +168,7 @@ export default function DisponibilidadPage() {
                 <tr key={d.clave} style={{ borderBottom: "1px solid #f1f5f9" }}>
                   <td style={{ padding: "12px" }}>#{d.cod_cancha} / #{d.cod_horario}</td>
                   <td style={{ padding: "12px" }}>{d.cancha?.nombre || "N/A"}</td>
-                  <td style={{ padding: "12px" }}>{d.horario ? `${d.horario.hora_inicio} - ${d.horario.hora_fin}` : "N/A"}</td>
+                  <td style={{ padding: "12px" }}>{d.horario ? `${d.horario.hora_inicio ?? '—'} - ${d.horario.hora_fin ?? '—'}` : "N/A"}</td>
                   <td style={{ padding: "12px", textAlign: "right" }}>
                     <button onClick={() => handleEliminar(d.cod_cancha, d.cod_horario)} style={{ color: "#dc2626", border: "none", background: "none", cursor: "pointer" }}>
                       Eliminar

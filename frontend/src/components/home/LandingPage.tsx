@@ -45,7 +45,8 @@ const slides = [
   },
 ];
 
-function imagenDeCancha(tipo: string) {
+function imagenDeCancha(tipo: unknown) {
+  if (typeof tipo !== 'string' || !tipo.trim()) return '/canchas/futbol.webp';
   const tipoNormalizado = tipo
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -58,8 +59,10 @@ function imagenDeCancha(tipo: string) {
   return '/canchas/futbol.webp';
 }
 
-function precioPorHora(precio: number) {
-  return `Bs ${precio.toLocaleString('es-BO', { maximumFractionDigits: 2 })}`;
+function precioPorHora(precio: unknown) {
+  const valor = Number(precio);
+  const seguro = Number.isFinite(valor) ? valor : 0;
+  return `Bs ${seguro.toLocaleString('es-BO', { maximumFractionDigits: 2 })}`;
 }
 
 export default function LandingPage() {
@@ -270,23 +273,23 @@ export default function LandingPage() {
                     <Image
                       className={styles.courtImage}
                       src={imagenDeCancha(cancha.tipo)}
-                      alt={`Vista de una cancha de ${cancha.tipo}`}
+                      alt={`Vista de una cancha de ${cancha.tipo || 'deporte'}`}
                       fill
                       sizes="(max-width: 680px) 100vw, (max-width: 1000px) 50vw, 360px"
                     />
-                    <span className={styles.courtType}>{cancha.tipo}</span>
+                    <span className={styles.courtType}>{cancha.tipo || '—'}</span>
                   </div>
                   <div className={styles.courtInfo}>
                     <div className={styles.courtTitleRow}>
                       <div>
-                        <h3>{cancha.nombre}</h3>
+                        <h3>{cancha.nombre || 'Cancha sin nombre'}</h3>
                         <p>{cancha.superficie ? `Superficie: ${cancha.superficie}` : 'Espacio deportivo disponible'}</p>
                       </div>
                       <span className={styles.available}><span />Disponible</span>
                     </div>
                     <div className={styles.courtFooter}>
                       <p><strong>{precioPorHora(cancha.precio_hora)}</strong><span> / hora</span></p>
-                      <Link href={enlaceCuenta} aria-label={`${tieneSesion ? 'Continuar para reservar' : 'Iniciar sesión para reservar'} ${cancha.nombre}`}>
+                      <Link href={enlaceCuenta} aria-label={`${tieneSesion ? 'Continuar para reservar' : 'Iniciar sesión para reservar'} ${cancha.nombre || 'cancha'}`}>
                         Reservar <ArrowUpRight size={16} aria-hidden="true" />
                       </Link>
                     </div>

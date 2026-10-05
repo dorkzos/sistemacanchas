@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { CreateReservaDto } from './dto/create-reserva.dto';
 import { UpdateReservaDto } from './dto/update-reserva.dto';
 import { Reserva} from './entities/reserva.entity';
@@ -10,7 +10,8 @@ import { Cancha, EstadoCancha } from '../cancha/cancha.entity';
 import { DisponibilidadService } from '../disponibilidad/disponibilidad.service';
 import { NotificacionService } from '../notificacion/notificacion.service';
 
-function normalizarHora(hora: string): string {
+function normalizarHora(hora: string | null | undefined): string {
+  if (typeof hora !== 'string' || !hora.includes(':')) return '00:00';
   const [horas = '00', minutos = '00'] = hora.split(':');
   return `${horas.padStart(2, '0')}:${minutos.padStart(2, '0')}`;
 }
@@ -31,6 +32,12 @@ export class ReservaService {
     ){}
   async crearReserva(createReservaDto: CreateReservaDto) {
 
+    if (!createReservaDto?.detalles || !Array.isArray(createReservaDto.detalles) || createReservaDto.detalles.length === 0) {
+      throw new BadRequestException('La reserva debe incluir al menos una cancha.');
+    }
+    if (!createReservaDto.id_usuario || typeof createReservaDto.id_usuario !== 'string') {
+      throw new BadRequestException('La reserva debe incluir un usuario válido.');
+    }
     const idsCanchas = createReservaDto.detalles.map( d=> d.codCancha);
     if (!idsCanchas.length || new Set(idsCanchas).size !== idsCanchas.length) {
       throw new BadRequestException('La reserva debe incluir canchas distintas.');
@@ -118,9 +125,13 @@ export class ReservaService {
       }
 
       const detallesArmados = createReservaDto.detalles.map((item) => {
-        const cancha = canchasBloqueadas.find((c) => c.codCancha === item.codCancha)!;
+        const cancha = canchasBloqueadas.find((c) => c.codCancha === item.codCancha);
+        if (!cancha) {
+          throw new BadRequestException(`No existe la cancha ${item.codCancha}`);
+        }
         const cantidadHoras = 1;
-        const subtotalCalcualdo = cancha.precioHora * cantidadHoras;
+        const precio = Number(cancha.precioHora);
+        const subtotalCalcualdo = Number.isFinite(precio) ? precio * cantidadHoras : 0;
 
         return detalleRepositorio.create({
           cancha,
@@ -166,17 +177,27 @@ export class ReservaService {
   }
 
   async listarUnaReserva(id: number) {
-    return await this.reservaRepositorio.findOne({
+    if (!Number.isInteger(id)) {
+      throw new BadRequestException('El identificador de la reserva no es válido.');
+    }
+    const reserva = await this.reservaRepositorio.findOne({
       where: { id_reserva: id},
       relations:{
         usuario:true,
         detalles: { cancha: true },
         pagos: true,
       }
-    })
+    });
+    if (!reserva) {
+      throw new NotFoundException(`La reserva ${id} no existe en el sistema`);
+    }
+    return reserva;
   }
 
   async actualizarReserva(id: number, updateReservaDto: UpdateReservaDto) {
+    if (!Number.isInteger(id)) {
+      throw new BadRequestException('El identificador de la reserva no es válido.');
+    }
     const reservaExistente = await this.reservaRepositorio.findOne({
       where: { id_reserva: id},
       relations: {
@@ -185,10 +206,13 @@ export class ReservaService {
     })
 
     if(!reservaExistente){
-      throw new BadRequestException(`La reserva ${id} no existe en el sistema`);
+      throw new NotFoundException(`La reserva ${id} no existe en el sistema`);
     }
 
     if(updateReservaDto.id_usuario !== undefined){
+      if (!reservaExistente.usuario) {
+        throw new BadRequestException(`La reserva ${id} no tiene un usuario asociado.`);
+      }
       reservaExistente.usuario.id = updateReservaDto.id_usuario;
     }
 
@@ -196,15 +220,18 @@ export class ReservaService {
   }
 
   async cancelarReserva(id: number, idUsuario?: string) {
+    if (!Number.isInteger(id)) {
+      throw new BadRequestException('El identificador de la reserva no es válido.');
+    }
     const reservaExistente = await this.reservaRepositorio.findOne({
       where: { id_reserva:id },
       relations: { usuario: true },
     })
     if(!reservaExistente){
-      throw new BadRequestException(`La reserva ${id} no existe en el sistema`);
+      throw new NotFoundException(`La reserva ${id} no existe en el sistema`);
     }
 
-    if (idUsuario && reservaExistente.usuario.id !== idUsuario) {
+    if (idUsuario && reservaExistente.usuario?.id !== idUsuario) {
       throw new ForbiddenException('No puedes cancelar una reserva de otro usuario.');
     }
 
@@ -213,7 +240,7 @@ export class ReservaService {
     const reservaCancelada = await this.reservaRepositorio.save(reservaExistente);
     if (!estabaCancelada) {
       await this.notificar(
-        reservaExistente.usuario.id,
+        reservaExistente.usuario?.id ?? idUsuario ?? '',
         'RESERVA_CANCELADA',
         `La reserva ${reservaExistente.id_reserva} fue cancelada.`,
       );
@@ -222,6 +249,7 @@ export class ReservaService {
   }
 
   private async notificar(usuarioId: string, tipo: string, mensaje: string): Promise<void> {
+    if (!usuarioId) return;
     try {
       await this.notificaciones.create(usuarioId, tipo, mensaje);
     } catch (error) {

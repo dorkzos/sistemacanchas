@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, UseGuards, Req, ForbiddenException } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, ParseIntPipe, UseGuards, Req, ForbiddenException, Inject } from '@nestjs/common';
 import type { Request } from 'express';
 import { ReservaService } from './reserva.service';
 import { CreateReservaDto } from './dto/create-reserva.dto';
@@ -11,7 +11,10 @@ interface RequestWithUser extends Request { user?: { id: string; rol: UserRole }
 @Controller('reserva')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class ReservaController {
-  constructor(private readonly reservaService: ReservaService) {}
+  constructor(
+    @Inject(ReservaService)
+    private readonly reservaService: ReservaService,
+  ) {}
 
   @Post()
   @Roles(UserRole.CLIENTE, UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
@@ -36,20 +39,20 @@ export class ReservaController {
 
   @Get(':id')
   @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
-  findOne(@Param('id') id: string) {
-    return this.reservaService.listarUnaReserva(+id);
+  findOne(@Param('id', ParseIntPipe) id: number) {
+    return this.reservaService.listarUnaReserva(id);
   }
 
   @Patch(':id')
   @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
-  update(@Param('id') id: string, @Body() updateReservaDto: UpdateReservaDto) {
-    return this.reservaService.actualizarReserva(+id, updateReservaDto);
+  update(@Param('id', ParseIntPipe) id: number, @Body() updateReservaDto: UpdateReservaDto) {
+    return this.reservaService.actualizarReserva(id, updateReservaDto);
   }
 
   @Patch(':id/cancelar')
   @Roles(UserRole.CLIENTE, UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
-  cancelarReserva(@Param('id') id:string, @Req() req: RequestWithUser){
-    return this.reservaService.cancelarReserva(+id, req.user?.rol === UserRole.CLIENTE ? req.user.id : undefined);
+  cancelarReserva(@Param('id', ParseIntPipe) id:number, @Req() req: RequestWithUser){
+    return this.reservaService.cancelarReserva(id, req.user?.rol === UserRole.CLIENTE ? req.user.id : undefined);
   }
 
 

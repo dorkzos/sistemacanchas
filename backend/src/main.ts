@@ -1,3 +1,4 @@
+import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
@@ -6,8 +7,20 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
   app.setGlobalPrefix('api');
+  const configuredOrigins = process.env.FRONTEND_URL
+    ?.split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
   app.enableCors({
-    origin: process.env.FRONTEND_URL?.split(',').map((origin) => origin.trim()) ?? true,
+    origin: configuredOrigins?.length
+      ? [
+          ...new Set([
+            ...configuredOrigins,
+            'http://localhost:3000',
+            'http://127.0.0.1:3000',
+          ]),
+        ]
+      : true,
     credentials: true,
   });
 
@@ -17,6 +30,7 @@ async function bootstrap() {
       whitelist: true, // Remueve propiedades no incluidas en el DTO
       forbidNonWhitelisted: true, // Retorna error si envían propiedades extra
       transform: true, // Transforma automáticamente los tipos de datos
+      transformOptions: { enableImplicitConversion: true },
     }),
   );
 

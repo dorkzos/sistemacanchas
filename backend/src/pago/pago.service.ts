@@ -102,17 +102,17 @@ export class PagoService {
       pagoPendiente.estado = PagoEstado.ERROR;
       pagoPendiente.referenciaPago = `SIM-ERROR-${pagoPendiente.id_pago}`;
       const pagoConError = await this.pagoRepository.save(pagoPendiente);
-      await this.notificarResultado(reserva.usuario.id, pagoPendiente.id_pago, PagoEstado.ERROR);
+      await this.notificarResultado(reserva.usuario?.id ?? usuarioId ?? '', pagoPendiente.id_pago, PagoEstado.ERROR);
       return pagoConError;
     }
 
     if (resultado.status === PagoEstado.APROBADO) {
       try {
         const pagoAprobado = await this.approvePayment(pagoPendiente.id_pago, resultado.reference);
-        await this.notificarResultado(reserva.usuario.id, pagoPendiente.id_pago, PagoEstado.APROBADO);
+        await this.notificarResultado(reserva.usuario?.id ?? usuarioId ?? '', pagoPendiente.id_pago, PagoEstado.APROBADO);
         return pagoAprobado;
       } catch (error) {
-        await this.notificarResultado(reserva.usuario.id, pagoPendiente.id_pago, PagoEstado.ERROR);
+        await this.notificarResultado(reserva.usuario?.id ?? usuarioId ?? '', pagoPendiente.id_pago, PagoEstado.ERROR);
         throw error;
       }
     }
@@ -120,11 +120,12 @@ export class PagoService {
     pagoPendiente.estado = resultado.status;
     pagoPendiente.referenciaPago = resultado.reference;
     const pagoFinal = await this.pagoRepository.save(pagoPendiente);
-    await this.notificarResultado(reserva.usuario.id, pagoPendiente.id_pago, resultado.status);
+    await this.notificarResultado(reserva.usuario?.id ?? usuarioId ?? '', pagoPendiente.id_pago, resultado.status);
     return pagoFinal;
   }
 
   private async notificarResultado(usuarioId: string, pagoId: number, estado: PagoEstado): Promise<void> {
+    if (!usuarioId) return;
     const mensajes = {
       [PagoEstado.APROBADO]: `El pago ${pagoId} fue aprobado. Tu comprobante ya está disponible en el historial.`,
       [PagoEstado.RECHAZADO]: `El pago ${pagoId} fue rechazado. Puedes revisar el historial e intentarlo otra vez si la reserva sigue pendiente.`,
@@ -139,7 +140,7 @@ export class PagoService {
   }
 
   private calcularMonto(detalles: DetalleReserva[]): number {
-    return Number(detalles.reduce((suma, detalle) => suma + Number(detalle.subtotal), 0).toFixed(2));
+    return Number(detalles.reduce((suma, detalle) => suma + (Number(detalle?.subtotal) || 0), 0).toFixed(2));
   }
 
   private async approvePayment(idPago: number, referencia: string) {
@@ -151,6 +152,12 @@ export class PagoService {
       });
       if (!pago) throw new NotFoundException('El pago no existe.');
 
+      if (!pago.reserva?.id_reserva) {
+        pago.estado = PagoEstado.ERROR;
+        pago.referenciaPago = referencia;
+        await manager.save(pago);
+        return { confirmado: false as const, mensaje: 'La reserva no existe; el resultado del pago requiere revisión.' };
+      }
       const reserva = await manager.findOne(Reserva, {
         where: { id_reserva: pago.reserva.id_reserva },
         lock: { mode: 'pessimistic_write' },
@@ -258,6 +265,7 @@ export class PagoService {
   }
 
   async getBalance(usuarioId: string) {
+    if (!usuarioId) throw new ForbiddenException('No se pudo identificar al usuario.');
     const reservas = await this.getPendingReservations(usuarioId);
     return {
       pendingBalance: Number(reservas.reduce((suma, reserva) => suma + this.calcularMonto(reserva.detalles ?? []), 0).toFixed(2)),
@@ -266,6 +274,8 @@ export class PagoService {
   }
 
   async getHistory(usuarioId: string | undefined, query: HistoryQueryDto) {
+    const pagina = Number.isInteger(query?.pagina) && (query.pagina as number) > 0 ? query.pagina : 1;
+    const limite = Number.isInteger(query?.limite) && (query.limite as number) > 0 ? Math.min(query.limite, 50) : 10;
     const consulta = this.pagoRepository
       .createQueryBuilder('pago')
       .leftJoinAndSelect('pago.reserva', 'reserva')
@@ -285,15 +295,15 @@ export class PagoService {
 
     const [items, total] = await consulta
       .orderBy('pago.fechaPago', 'DESC')
-      .skip((query.pagina - 1) * query.limite)
-      .take(query.limite)
+      .skip((pagina - 1) * limite)
+      .take(limite)
       .getManyAndCount();
 
     return {
       items,
       total,
-      pagina: query.pagina,
-      limite: query.limite,
+      pagina,
+      limite,
     };
   }
 
@@ -315,7 +325,7 @@ export class PagoService {
       relations: { reserva: { usuario: true, detalles: { cancha: true } }, comprobante: true },
     });
     if (!pago) throw new NotFoundException('El pago no existe.');
-    if (usuarioId && pago.reserva.usuario.id !== usuarioId) {
+    if (usuarioId && pago.reserva?.usuario?.id !== usuarioId) {
       throw new ForbiddenException('No puedes consultar el pago de otro usuario.');
     }
     return pago;

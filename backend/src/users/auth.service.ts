@@ -1,4 +1,4 @@
-import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
+import { Inject, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 
@@ -21,9 +21,13 @@ export class AuthService {
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
+    @Inject(UsersService)
     private readonly usersService: UsersService,
+    @Inject(JwtService)
     private readonly jwtService: JwtService,
+    @Inject(MailService)
     private readonly mailService: MailService,
+    @Inject(VerificationService)
     private readonly verification: VerificationService, // <-- Inyectado
   ) {}
 
@@ -66,6 +70,9 @@ export class AuthService {
     correo: string,
     password: string,
   ): Promise<UsuarioAutenticado | null> {
+    if (typeof correo !== 'string' || !correo.trim() || typeof password !== 'string' || !password) {
+      return null;
+    }
     const usuario = await this.usersService.findEntityByCorreo(correo);
 
     if (!usuario) {
