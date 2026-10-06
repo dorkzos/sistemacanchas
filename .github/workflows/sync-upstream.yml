@@ -1,7 +1,9 @@
 name: Sincronizar repositorio original
 
 on:
-  # La programacion se habilitara cuando UPSTREAM_TOKEN este configurado.
+  schedule:
+    # GitHub ejecuta los cron en UTC. Revisa el repositorio original cada 15 minutos.
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -20,7 +22,7 @@ jobs:
       - name: Ejecutar la sincronizacion nativa de GitHub
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
         run: |
           gh api \
             --method POST \
