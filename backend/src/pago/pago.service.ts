@@ -147,19 +147,22 @@ export class PagoService {
     const resultado = await this.dataSource.transaction(async (manager) => {
       const pago = await manager.findOne(Pago, {
         where: { id_pago: idPago },
-        relations: { reserva: true },
         lock: { mode: 'pessimistic_write' },
       });
       if (!pago) throw new NotFoundException('El pago no existe.');
 
-      if (!pago.reserva?.id_reserva) {
+      const pagoConReserva = await manager.findOne(Pago, {
+        where: { id_pago: idPago },
+        relations: { reserva: true },
+      });
+      if (!pagoConReserva?.reserva) {
         pago.estado = PagoEstado.ERROR;
         pago.referenciaPago = referencia;
         await manager.save(pago);
-        return { confirmado: false as const, mensaje: 'La reserva no existe; el resultado del pago requiere revisión.' };
+        return { confirmado: false as const, mensaje: 'La reserva del pago no existe; el resultado requiere revisión.' };
       }
       const reserva = await manager.findOne(Reserva, {
-        where: { id_reserva: pago.reserva.id_reserva },
+        where: { id_reserva: pagoConReserva.reserva.id_reserva },
         lock: { mode: 'pessimistic_write' },
       });
       if (!reserva) {

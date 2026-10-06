@@ -150,7 +150,19 @@ export class ReservaService {
         usuario: { id: createReservaDto.id_usuario },
       });
 
-      return reservaRepositorio.save(nuevaReserva);
+      const reservaGuardada = await reservaRepositorio.save(nuevaReserva);
+      const detallesGuardados = await detalleRepositorio.save(
+        detallesArmados.map((detalle) => {
+          detalle.reserva = reservaGuardada;
+          return detalle;
+        }),
+      );
+      reservaGuardada.detalles = detallesGuardados.map((detalle) => {
+        const detalleRespuesta = { ...detalle };
+        delete (detalleRespuesta as Partial<DetalleReserva>).reserva;
+        return detalleRespuesta as DetalleReserva;
+      });
+      return reservaGuardada;
     });
 
     await this.notificar(

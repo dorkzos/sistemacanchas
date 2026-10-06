@@ -20,6 +20,7 @@ function repositorio() {
     save: jest.fn((value) => Promise.resolve({ id_pago: 7, ...value })),
     exists: jest.fn(),
     update: jest.fn(),
+    createQueryBuilder: jest.fn(),
   };
 }
 
@@ -59,6 +60,69 @@ describe('PagoService', () => {
     pagos.exists.mockResolvedValue(false);
   });
 
+  it('lista los tres métodos de pago disponibles', () => {
+    expect(service.getMethods()).toEqual([
+      PagoMetodo.QR,
+      PagoMetodo.TRANSFERENCIA,
+      PagoMetodo.TARJETA,
+    ]);
+  });
+
+  it('calcula el saldo pendiente y la cantidad de reservas desde sus detalles', async () => {
+    reservas.find.mockResolvedValue([
+      { detalles: [{ subtotal: '70.00' }, { subtotal: '30.50' }] },
+      { detalles: [{ subtotal: '19.50' }] },
+    ]);
+
+    await expect(service.getBalance(usuarioId)).resolves.toEqual({
+      pendingBalance: 120,
+      pendingReservations: 2,
+    });
+  });
+
+  it('devuelve saldo cero cuando el usuario no tiene reservas pendientes', async () => {
+    reservas.find.mockResolvedValue([]);
+
+    await expect(service.getBalance(usuarioId)).resolves.toEqual({
+      pendingBalance: 0,
+      pendingReservations: 0,
+    });
+  });
+
+  it('devuelve el historial vacío del usuario con su paginación', async () => {
+    const consulta = constructorConsulta([], 0);
+    pagos.createQueryBuilder.mockReturnValue(consulta);
+
+    await expect(service.getHistory(usuarioId, { pagina: 1, limite: 10 })).resolves.toEqual({
+      items: [],
+      total: 0,
+      pagina: 1,
+      limite: 10,
+    });
+    expect(consulta.andWhere).toHaveBeenCalledWith('usuario.id = :usuarioId', { usuarioId });
+  });
+
+  it('filtra el historial del usuario por fecha y estado', async () => {
+    const items = [{ id_pago: 3, estado: PagoEstado.APROBADO }];
+    const consulta = constructorConsulta(items, 1);
+    pagos.createQueryBuilder.mockReturnValue(consulta);
+
+    const resultado = await service.getHistory(usuarioId, {
+      desde: '2026-09-01',
+      hasta: '2026-09-30',
+      estado: PagoEstado.APROBADO,
+      pagina: 2,
+      limite: 5,
+    });
+
+    expect(resultado.items).toEqual(items);
+    expect(consulta.andWhere).toHaveBeenCalledWith('pago.fechaPago >= :desde', expect.objectContaining({ desde: expect.any(Date) }));
+    expect(consulta.andWhere).toHaveBeenCalledWith('pago.fechaPago <= :hasta', expect.objectContaining({ hasta: expect.any(Date) }));
+    expect(consulta.andWhere).toHaveBeenCalledWith('pago.estado = :estado', { estado: PagoEstado.APROBADO });
+    expect(consulta.skip).toHaveBeenCalledWith(5);
+    expect(consulta.take).toHaveBeenCalledWith(5);
+  });
+
   it('calcula el monto con los detalles del servidor, no con el cliente', async () => {
     gateway.processPayment.mockResolvedValue({ status: PagoEstado.RECHAZADO, reference: 'SIM-REF-1' });
     await service.create({ id_reserva: 1, metodo: PagoMetodo.QR }, usuarioId);
@@ -82,6 +146,14 @@ describe('PagoService', () => {
     const resultado = await service.create({ id_reserva: 1, metodo: PagoMetodo.QR }, usuarioId);
 
     expect(resultado.estado).toBe(PagoEstado.APROBADO);
+    expect(manager.findOne).toHaveBeenNthCalledWith(1, Pago, {
+      where: { id_pago: 7 },
+      lock: { mode: 'pessimistic_write' },
+    });
+    expect(manager.findOne).toHaveBeenNthCalledWith(2, Pago, {
+      where: { id_pago: 7 },
+      relations: { reserva: true },
+    });
     expect(manager.save).toHaveBeenCalledWith(expect.objectContaining({ estado: 'CONFIRMADA' }));
     expect(manager.create).toHaveBeenCalledWith(Comprobante, expect.objectContaining({ pago: expect.any(Object) }));
     expect(notificaciones.create).toHaveBeenCalledWith(usuarioId, 'PAGO_APROBADO', expect.any(String));
@@ -131,4 +203,21 @@ function administradorTransaccion(reserva = reservaDePrueba()) {
     create: jest.fn((_entity: unknown, values: object) => values),
     findOneOrFail: jest.fn(async () => ({ ...pago, estado: PagoEstado.APROBADO, comprobante: { codigoUnico: 'CMP-TEST' } })),
   };
+}
+
+function constructorConsulta(items: object[], total: number) {
+  const consulta = {
+    leftJoinAndSelect: jest.fn(),
+    andWhere: jest.fn(),
+    orderBy: jest.fn(),
+    skip: jest.fn(),
+    take: jest.fn(),
+    getManyAndCount: jest.fn().mockResolvedValue([items, total]),
+  };
+  consulta.leftJoinAndSelect.mockReturnValue(consulta);
+  consulta.andWhere.mockReturnValue(consulta);
+  consulta.orderBy.mockReturnValue(consulta);
+  consulta.skip.mockReturnValue(consulta);
+  consulta.take.mockReturnValue(consulta);
+  return consulta;
 }

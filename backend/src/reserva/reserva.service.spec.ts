@@ -12,7 +12,7 @@ import { CreateReservaDto } from './dto/create-reserva.dto';
 describe('ReservaService', () => {
   let service: ReservaService;
   let reservaRepository: { create: jest.Mock; save: jest.Mock; manager: { transaction: jest.Mock } };
-  let detalleRepository: { create: jest.Mock; createQueryBuilder: jest.Mock };
+  let detalleRepository: { create: jest.Mock; save: jest.Mock; createQueryBuilder: jest.Mock };
   let canchaRepository: { find: jest.Mock };
   let disponibilidadService: { horariosDeCancha: jest.Mock };
   let notificaciones: { create: jest.Mock };
@@ -72,6 +72,10 @@ describe('ReservaService', () => {
     };
     detalleRepository = {
       create: jest.fn((data) => data),
+      save: jest.fn((data) => {
+        transactionEvents.push('details:saved');
+        return Promise.resolve(data);
+      }),
       createQueryBuilder: jest.fn(() => queryBuilder),
     };
     canchaRepository = { find: jest.fn(async () => courtRows) };
@@ -165,6 +169,15 @@ describe('ReservaService', () => {
     expect(reservaRepository.save).toHaveBeenCalledWith(expect.objectContaining({
       detalles: [expect.objectContaining({ subtotal: 120 })],
     }));
+    expect(detalleRepository.save).toHaveBeenCalledWith([
+      expect.objectContaining({
+        subtotal: 120,
+        reserva: expect.objectContaining({ id_reserva: 1 }),
+      }),
+    ]);
+    expect(result.detalles).toEqual([expect.objectContaining({ subtotal: 120 })]);
+    expect(result.detalles[0]).not.toHaveProperty('reserva');
+    expect(() => JSON.stringify(result)).not.toThrow();
   });
 
   it('rechaza una franja que se solapa con una reserva existente', async () => {
@@ -199,6 +212,9 @@ describe('ReservaService', () => {
     );
     expect(transactionEvents.lastIndexOf('conflicts:checked')).toBeLessThan(
       transactionEvents.indexOf('reservation:saved'),
+    );
+    expect(transactionEvents.indexOf('reservation:saved')).toBeLessThan(
+      transactionEvents.indexOf('details:saved'),
     );
   });
 });

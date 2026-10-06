@@ -26,6 +26,7 @@ export default function PagosPage() {
   const [saldo, setSaldo] = useState<{ pendingBalance: number; pendingReservations: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [enviando, setEnviando] = useState(false);
+  const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [ultimoPago, setUltimoPago] = useState<number | null>(null);
@@ -120,6 +121,84 @@ export default function PagosPage() {
     }
   }
 
+  async function descargarHistorialPdf() {
+    if (pagos.length === 0) {
+      setError("No hay pagos para descargar con los filtros actuales.");
+      return;
+    }
+
+    try {
+      setDescargandoPdf(true);
+      setError("");
+      const pagosPdf: PagoApi[] = [];
+      let pagina = 1;
+      let total = 0;
+      do {
+        const resultado = await PagosService.historial({ desde, hasta, estado: estadoFiltro, pagina, limite: 50 });
+        pagosPdf.push(...resultado.items);
+        total = resultado.total;
+        pagina += 1;
+      } while (pagosPdf.length < total);
+
+      if (pagosPdf.length === 0) {
+        setError("No hay pagos para descargar con los filtros actuales.");
+        return;
+      }
+
+      const { jsPDF } = await import("jspdf");
+      const documento = new jsPDF({ unit: "mm", format: "a4" });
+      const margen = 14;
+      const altoPagina = documento.internal.pageSize.getHeight();
+      const columnas = [margen, 32, 55, 82, 113, 142];
+      let y = 18;
+
+      const encabezado = () => {
+        documento.setFont("helvetica", "bold");
+        documento.setFontSize(16);
+        documento.text("Historial de pagos", margen, y);
+        y += 7;
+        documento.setFont("helvetica", "normal");
+        documento.setFontSize(9);
+        documento.text(`Generado: ${new Date().toLocaleString("es-BO")}`, margen, y);
+        y += 5;
+        const filtros = `Filtros: ${desde || "inicio"} a ${hasta || "hoy"} | Estado: ${estadoFiltro || "todos"}`;
+        documento.text(filtros, margen, y);
+        y += 8;
+        documento.setFont("helvetica", "bold");
+        ["Pago", "Reserva", "Monto", "Metodo", "Estado", "Fecha"].forEach((titulo, indice) => documento.text(titulo, columnas[indice], y));
+        y += 2;
+        documento.line(margen, y, 196, y);
+        y += 5;
+        documento.setFont("helvetica", "normal");
+      };
+
+      encabezado();
+      for (const pago of pagosPdf) {
+        if (y > altoPagina - 16) {
+          documento.addPage();
+          y = 18;
+          encabezado();
+        }
+        const valores = [
+          `#${pago.id_pago}`,
+          `#${pago.reserva?.id_reserva ?? "-"}`,
+          formatoBs(Number(pago.monto ?? 0)),
+          pago.metodo ?? "-",
+          pago.estado ?? "-",
+          fecha(pago.fechaPago),
+        ];
+        valores.forEach((valor, indice) => documento.text(String(valor), columnas[indice], y));
+        y += 7;
+      }
+
+      documento.save(`historial-pagos-${new Date().toISOString().slice(0, 10)}.pdf`);
+    } catch {
+      setError("No se pudo generar el PDF del historial.");
+    } finally {
+      setDescargandoPdf(false);
+    }
+  }
+
   const inputStyle = { display: "block", width: "100%", padding: 9, marginTop: 5, border: "1px solid #b7d7c4", borderRadius: 7 };
 
   return (
@@ -138,6 +217,7 @@ export default function PagosPage() {
         {saldo && <section aria-label="Saldo pendiente" style={{ display: "flex", flexWrap: "wrap", gap: 24, background: "white", border: "1px solid #d8eee0", borderRadius: 10, padding: 18, margin: "20px 0" }}>
           <div><span style={{ display: "block", color: "#64748b", fontSize: 13 }}>Saldo pendiente</span><strong style={{ color: "#14532d", fontSize: 21 }}>{formatoBs(saldo.pendingBalance)}</strong></div>
           <div><span style={{ display: "block", color: "#64748b", fontSize: 13 }}>Reservas pendientes</span><strong style={{ color: "#14532d", fontSize: 21 }}>{saldo.pendingReservations}</strong></div>
+          {saldo.pendingBalance === 0 && <p role="status" style={{ flexBasis: "100%", color: "#166534", margin: 0 }}>No tienes saldo pendiente.</p>}
         </section>}
 
         {rol === "CLIENTE" && <form onSubmit={registrar} style={{ background: "white", border: "1px solid #d8eee0", borderRadius: 10, padding: 20, margin: "22px 0", display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 14, alignItems: "end" }}>
@@ -165,6 +245,7 @@ export default function PagosPage() {
           <label style={{ color: "#365b47", fontSize: 13 }}>Estado<select value={estadoFiltro} onChange={(event) => setEstadoFiltro(event.target.value)} style={inputStyle}><option value="">Todos</option>{ESTADOS.map((estado) => <option key={estado}>{estado}</option>)}</select></label>
           <button type="button" onClick={() => void filtrar()} style={{ background: "white", color: "#146c43", border: "1px solid #198754", borderRadius: 7, padding: "10px 16px", fontWeight: 700 }}>Filtrar historial</button>
           <button type="button" onClick={() => { setDesde(""); setHasta(""); setEstadoFiltro(""); void cargar(rol); }} style={{ background: "transparent", color: "#64748b", border: "1px solid #cbd5e1", borderRadius: 7, padding: "10px 16px" }}>Limpiar filtros</button>
+          <button type="button" onClick={() => void descargarHistorialPdf()} disabled={descargandoPdf || pagos.length === 0} style={{ background: "#146c43", color: "white", border: 0, borderRadius: 7, padding: "10px 16px", fontWeight: 700, cursor: descargandoPdf ? "wait" : "pointer", opacity: pagos.length === 0 ? 0.55 : 1 }}>{descargandoPdf ? "Generando PDF…" : "Descargar historial PDF"}</button>
         </section>
 
         {loading ? <div style={{ background: "white", padding: 24, borderRadius: 10, color: "#64748b" }}>Cargando pagos…</div> : <div style={{ background: "white", borderRadius: 10, overflowX: "auto", boxShadow: "0 1px 3px rgba(0,0,0,.06)" }}>
