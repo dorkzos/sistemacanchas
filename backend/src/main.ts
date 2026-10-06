@@ -1,9 +1,11 @@
 import 'reflect-metadata';
+import 'pg';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import type { Request, Response } from 'express';
 
-async function bootstrap() {
+async function createApp() {
   const app = await NestFactory.create(AppModule);
 
   app.setGlobalPrefix('api');
@@ -34,8 +36,34 @@ async function bootstrap() {
     }),
   );
 
+  return app;
+}
+
+async function bootstrap() {
+  const app = await createApp();
+
   const port = process.env.PORT || 3000;
   await app.listen(port);
   console.log(`Servidor corriendo en puerto: ${port}`);
 }
-bootstrap();
+
+const vercelServer = process.env.VERCEL
+  ? createApp().then(async (app) => {
+      await app.init();
+      return app.getHttpAdapter().getInstance();
+    })
+  : undefined;
+
+export default async function handler(request: Request, response: Response) {
+  if (!vercelServer) {
+    response.status(500).json({ message: 'Servidor fuera del entorno esperado.' });
+    return;
+  }
+
+  const server = await vercelServer;
+  return server(request, response);
+}
+
+if (!process.env.VERCEL) {
+  void bootstrap();
+}

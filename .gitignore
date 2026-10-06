@@ -1,2 +1,9 @@
 # Registros generados al ejecutar el sistema localmente.
 logs/
+
+# Configuración local generada por Vercel CLI.
+.vercel/
+**/.vercel/
+
+# Estado local del proyecto enlazado por Supabase CLI.
+supabase/.temp/

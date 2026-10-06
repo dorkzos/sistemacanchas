@@ -27,18 +27,34 @@ import { ReporteModule } from './reporte/reporte.module';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       inject: [ConfigService],
-      useFactory: (configService: ConfigService) => ({
-        type: 'postgres',
-        host: configService.get<string>('DB_HOST') ?? 'localhost',
-        port: Number(configService.get<string>('DB_PORT') ?? 5432),
-        username: configService.get<string>('DB_USERNAME'),
-        password: configService.get<string>('DB_PASSWORD'),
-        database: configService.get<string>('DB_DATABASE'),
-        autoLoadEntities: true,
-        synchronize: configService.get<string>('DB_SYNCHRONIZE') === 'true',
-        migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
-        migrationsRun: configService.get<string>('DB_MIGRATIONS_RUN') === 'true',
-      }),
+      useFactory: (configService: ConfigService) => {
+        const databaseUrl = configService.get<string>('DATABASE_URL');
+        const sslEnabled = configService.get<string>('DB_SSL') === 'true' || Boolean(databaseUrl);
+        const defaultPoolSize = process.env.VERCEL ? 1 : 10;
+
+        return {
+          type: 'postgres' as const,
+          ...(databaseUrl
+            ? { url: databaseUrl }
+            : {
+                host: configService.get<string>('DB_HOST') ?? 'localhost',
+                port: Number(configService.get<string>('DB_PORT') ?? 5432),
+                username: configService.get<string>('DB_USERNAME'),
+                password: configService.get<string>('DB_PASSWORD'),
+                database: configService.get<string>('DB_DATABASE'),
+              }),
+          ssl: sslEnabled ? { rejectUnauthorized: false } : false,
+          extra: {
+            max: Number(configService.get<string>('DB_POOL_MAX') ?? defaultPoolSize),
+            connectionTimeoutMillis: 10_000,
+            idleTimeoutMillis: 10_000,
+          },
+          autoLoadEntities: true,
+          synchronize: configService.get<string>('DB_SYNCHRONIZE') === 'true',
+          migrations: [__dirname + '/database/migrations/*{.ts,.js}'],
+          migrationsRun: configService.get<string>('DB_MIGRATIONS_RUN') === 'true',
+        };
+      },
     }),
     UsersModule,
     AuthModule,
