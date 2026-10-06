@@ -1,9 +1,7 @@
 name: Sincronizar repositorio original
 
 on:
-  schedule:
-    # GitHub ejecuta los cron en UTC. Revisa el repositorio original cada 15 minutos.
-    - cron: "*/15 * * * *"
+  # La programacion se habilitara cuando UPSTREAM_TOKEN este configurado.
   workflow_dispatch:
 
 permissions:
