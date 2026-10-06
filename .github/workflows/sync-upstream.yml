@@ -15,28 +15,16 @@ concurrency:
 
 jobs:
   sync:
-    name: Integrar upstream/main en el fork
+    name: Sincronizar main con el repositorio original
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar el fork
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          ref: main
-
-      - name: Integrar cambios del repositorio original
+      - name: Ejecutar la sincronizacion nativa de GitHub
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add upstream https://github.com/dorkzos/sistemacanchas.git
-          git fetch upstream main
-
-          if git merge-base --is-ancestor upstream/main HEAD; then
-            echo "El fork ya contiene todos los cambios de upstream/main."
-            exit 0
-          fi
-
-          git merge --no-edit upstream/main
-          git push origin HEAD:main
+          gh api \
+            --method POST \
+            "repos/${GITHUB_REPOSITORY}/merge-upstream" \
+            -f branch=main
