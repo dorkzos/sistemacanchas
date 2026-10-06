@@ -1,0 +1,42 @@
+name: Sincronizar repositorio original
+
+on:
+  schedule:
+    # GitHub ejecuta los cron en UTC. Revisa el repositorio original cada 15 minutos.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Integrar upstream/main en el fork
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar el fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Integrar cambios del repositorio original
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/dorkzos/sistemacanchas.git
+          git fetch upstream main
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "El fork ya contiene todos los cambios de upstream/main."
+            exit 0
+          fi
+
+          git merge --no-edit upstream/main
+          git push origin HEAD:main
