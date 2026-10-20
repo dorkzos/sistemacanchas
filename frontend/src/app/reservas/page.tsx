@@ -106,7 +106,7 @@ export default function ReservasPage() {
   }
 
   return <main style={{ minHeight: "100vh", background: "#f8fafc" }}>
-    <header style={{ background: "#198754", color: "white", padding: "16px 32px", fontWeight: 700 }}>Sistema de Reservas</header>
+    <header style={{ background: "#877e19", color: "white", padding: "16px 32px", fontWeight: 700 }}>Sistema de Reservas</header>
     <div style={{ maxWidth: 1180, margin: "0 auto", padding: "32px" }}>
       <Link href="/portal" style={{ color: "#146c43", textDecoration: "none" }}>← Volver al portal</Link>
       <h1 style={{ color: "#173525", margin: "20px 0 5px" }}>Gestión de reservas</h1>
