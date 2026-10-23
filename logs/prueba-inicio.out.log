@@ -1,0 +1,7 @@
+=== Sistema de gestion de canchas deportivas ===
+Carpeta: D:\Semestre_2_2026\Analisis y Dise¤o 2\sistemacanchas
+Iniciando API de produccion en el puerto 3000...
+Iniciando frontend de produccion en el puerto 3001...
+API lista: http://127.0.0.1:3000/api
+Aplicacion lista: http://127.0.0.1:3001/
+Registros de ejecucion: D:\Semestre_2_2026\Analisis y Dise¤o 2\sistemacanchas\logs

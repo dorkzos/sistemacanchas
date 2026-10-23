@@ -8,7 +8,7 @@ Instalar en este orden:
 
 1. **Git for Windows**, si se va a clonar el proyecto.
 2. **Node.js 24 LTS**, que incluye npm. El instalador usa la versión 24 ya instalada; si falta o Windows resuelve otra versión (por ejemplo, Node 26), descarga el runtime oficial x64 de Node 24, comprueba su SHA-256 contra la lista oficial de la misma versión y lo guarda bajo `.runtime` dentro del proyecto. Así no reemplaza la instalación global ni cambia el `PATH` permanente de Windows. Aunque Next.js 16 declara Node.js 20.9 como mínimo técnico, la entrega usa la rama 24, validada con builds y pruebas.
-3. **PostgreSQL 16.x para Windows**. Durante la instalación:
+3. **PostgreSQL 16 o superior para Windows** (también sirve 18.x). Durante la instalación:
    - conservar el puerto `5432`;
    - recordar la contraseña del usuario `postgres`;
    - instalar también `Command Line Tools` y, si se desea, pgAdmin 4.
@@ -39,7 +39,7 @@ git --version
 psql --version
 ```
 
-Si `psql` no aparece, agregar temporalmente la carpeta de PostgreSQL al `PATH`:
+Si `psql` no aparece, agregar temporalmente la carpeta de PostgreSQL al `PATH` (ajusta `16` a la versión instalada, por ejemplo `18`):
 
 ```powershell
 $pgBin = 'C:\Program Files\PostgreSQL\16\bin'
@@ -80,7 +80,7 @@ Get-Service 'postgresql*'
 Start-Service 'postgresql-x64-16'
 ```
 
-Si el nombre del servicio es diferente, iniciar desde `services.msc` el servicio de PostgreSQL 16.
+Si el nombre del servicio es diferente (por ejemplo `postgresql-x64-18`), iniciar desde `services.msc` el servicio de PostgreSQL instalado.
 
 Probar la conexión como `postgres`:
 
@@ -177,7 +177,7 @@ El flujo recomendado para una PC nueva es:
 1. Ejecutar `instalar_dependencias.bat` una sola vez, con Internet y aceptar el permiso de administrador. Resolver cualquier mensaje de error antes de continuar.
 2. Ejecutar `iniciar_sistema.bat` para iniciar la aplicación.
 
-El lanzador inicia el servicio PostgreSQL 16 (`postgresql-x64-16`) si está detenido, valida la conexión y las doce tablas requeridas, inicia API y frontend compilados en modo producción, espera una respuesta HTTP de ambos y abre `http://127.0.0.1:3001/`. Normalmente basta con ejecutarlo con los permisos habituales porque PostgreSQL se instala como servicio de Windows. Si el servicio está detenido y Windows deniega el inicio, vuelve a ejecutar `iniciar_sistema.bat` como administrador o inicia PostgreSQL 16 desde Servicios. No instala paquetes, no modifica el esquema, no carga el seed y no toca registros existentes. Sus registros de ejecución quedan en `sistema-integrado\logs`.
+El lanzador inicia el servicio de PostgreSQL instalado (`postgresql-x64-16` o `postgresql-x64-18`, se detecta automáticamente) si está detenido, valida la conexión y las doce tablas requeridas, inicia API y frontend compilados en modo producción, espera una respuesta HTTP de ambos y abre `http://127.0.0.1:3001/`. Normalmente basta con ejecutarlo con los permisos habituales porque PostgreSQL se instala como servicio de Windows. Si el servicio está detenido y Windows deniega el inicio, vuelve a ejecutar `iniciar_sistema.bat` como administrador o inicia PostgreSQL desde Servicios. No instala paquetes, no modifica el esquema, no carga el seed y no toca registros existentes. Sus registros de ejecución quedan en `sistema-integrado\logs`.
 
 La API queda fija en `http://127.0.0.1:3000/api` y la aplicación en `http://127.0.0.1:3001`. No cambies `PORT` en `backend\.env`: el frontend de producción se compila con la URL de API del puerto 3000. Si el puerto 3000 está ocupado por otro servicio, ciérralo antes de iniciar el sistema.
 
@@ -237,7 +237,7 @@ La ruta `/analitica` requiere la cuenta de Administrador. Empleado y Cliente deb
 
 ## 8. Problemas habituales
 
-- **`psql` no se reconoce:** usar `C:\Program Files\PostgreSQL\16\bin` en el `PATH` de la terminal.
+- **`psql` no se reconoce:** usar `C:\Program Files\PostgreSQL\16\bin` (o `18\bin` según la versión) en el `PATH` de la terminal.
 - **`database "canchas_db" does not exist`:** crearla con `createdb` y aplicar `001_schema.sql`.
 - **Error de contraseña:** revisar `DB_PASSWORD` y la contraseña definida para `postgres`.
 - **El frontend muestra error de conexión:** confirmar que el backend esté en el puerto 3000 y que el frontend se haya iniciado con `-p 3001`.

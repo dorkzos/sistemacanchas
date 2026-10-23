@@ -5,13 +5,13 @@ Integración de los módulos de usuarios, canchas, horarios, disponibilidad, res
 ## Arquitectura
 
 - Backend: NestJS + TypeORM + API REST bajo `/api`.
-- Base de datos: PostgreSQL 16.
+- Base de datos: PostgreSQL 16 o superior (también funciona con PostgreSQL 18).
 - Frontend: Next.js + React, con la interfaz verde de gestión de canchas.
 - Seguridad: JWT, Passport y autorización por roles `CLIENTE`, `EMPLEADO` y `ADMINISTRADOR`.
 
 ## Instalación y ejecución en Windows sin Docker
 
-En una instalación nueva, extraer la carpeta `sistema-integrado` en una ruta local, conectarse a Internet y ejecutar `instalar_dependencias.bat`. El instalador usa Node.js 24 LTS si ya está disponible; de lo contrario, descarga el runtime oficial de Node 24 a `.runtime` y verifica su SHA-256, sin reemplazar ni modificar el Node global. Instala PostgreSQL 16 mediante WinGet solo cuando no encuentra ese servicio; después instala las dependencias bloqueadas, compila las aplicaciones y crea la configuración local. Para instalar PostgreSQL se requiere WinGet y permiso de administrador. Las instrucciones y recuperación de errores están en `INSTALACION_PC_SIN_DOCKER.md`.
+En una instalación nueva, extraer la carpeta `sistema-integrado` en una ruta local, conectarse a Internet y ejecutar `instalar_dependencias.bat`. El instalador usa Node.js 24 LTS si ya está disponible; de lo contrario, descarga el runtime oficial de Node 24 a `.runtime` y verifica su SHA-256, sin reemplazar ni modificar el Node global. Instala PostgreSQL 16 mediante WinGet solo cuando no encuentra ningún servicio de PostgreSQL; si ya hay uno instalado (16 o superior, por ejemplo 18), lo usa directamente y detecta su carpeta de binarios. Después instala las dependencias bloqueadas, compila las aplicaciones y crea la configuración local. Para instalar PostgreSQL se requiere WinGet y permiso de administrador. Las instrucciones y recuperación de errores están en `INSTALACION_PC_SIN_DOCKER.md`.
 
 Después, ejecutar `iniciar_sistema.bat`. Este valida la conexión, las doce tablas y las migraciones vigentes (vencimiento de pagos y borrado lógico de usuarios), inicia las versiones de producción, espera que la API y la página de inicio de sesión respondan y abre la portada del sistema. No vuelve a aplicar el esquema ni el seed. Los registros se guardan en `logs`.
 

@@ -233,8 +233,20 @@ export const EventosService = {
     const data = await solicitar<unknown>(`${API_URL}/eventos`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudieron cargar los eventos');
     return rows<T>(data);
   },
+  async obtener<T = ApiRecord>(id: number): Promise<T> {
+    return solicitar<T>(`${API_URL}/eventos/${id}`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudo cargar el evento');
+  },
   async crear(data: Record<string, unknown>) {
     return solicitar(`${API_URL}/eventos`, tokenRequestOptions({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }), 'No se pudo crear el evento');
+  },
+  async actualizar(id: number, data: Record<string, unknown>) {
+    return solicitar(`${API_URL}/eventos/${id}`, tokenRequestOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }), 'No se pudo actualizar el evento');
+  },
+  async resumen<T = ApiRecord>(desde?: string, hasta?: string): Promise<T> {
+    const search = new URLSearchParams();
+    if (desde) search.set('desde', desde);
+    if (hasta) search.set('hasta', hasta);
+    return solicitar<T>(`${API_URL}/eventos/resumen${search.size ? `?${search.toString()}` : ''}`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudo cargar el resumen de eventos');
   },
   async eliminar(id: number) {
     return solicitar(`${API_URL}/eventos/${id}`, tokenRequestOptions({ method: 'DELETE' }), 'No se pudo eliminar el evento');

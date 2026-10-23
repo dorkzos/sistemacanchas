@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Continue'
 $projectRoot = [System.IO.Path]::GetFullPath($PSScriptRoot).TrimEnd('\')
 $ports = @(3000, 3001, 3002, 3003)
+
 $listeners = @()
 try {
   $listeners = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -in $ports })
@@ -14,6 +15,23 @@ if ($listeners.Count -eq 0) {
     }
   }
 }
+
+# Comprobacion de socket cruda, sin HTTP: funciona igual con o sin elevacion y no
+# depende del proxy del sistema (Invoke-WebRequest a 127.0.0.1 falla cuando el
+# script se ejecuta como Administrador). Misma convencion que abrir_backend.ps1
+# y abrir_frontend.ps1.
+function Test-TcpPort([int]$Port) {
+  $client = [System.Net.Sockets.TcpClient]::new()
+  try {
+    $task = $client.ConnectAsync('127.0.0.1', $Port)
+    return $task.Wait(700) -and $client.Connected
+  } catch {
+    return $false
+  } finally {
+    $client.Dispose()
+  }
+}
+
 $processIds = @($listeners | Select-Object -ExpandProperty OwningProcess -Unique)
 if ($processIds.Count -eq 0) {
   Write-Host 'No hay procesos escuchando en los puertos del sistema (3000-3003).' -ForegroundColor Green
@@ -25,14 +43,23 @@ foreach ($processId in $processIds) {
     Write-Warning "No pude identificar el proceso $processId; no lo detuve."
     continue
   }
-  $belongsToProject = $processInfo.Name -ieq 'node.exe' -and
-    $processInfo.CommandLine -and
+  if ($processInfo.Name -ine 'node.exe') {
+    Write-Warning "PID $processId no es Node.exe; no se detuvo."
+    continue
+  }
+  $puertosDelProceso = @($listeners | Where-Object { $_.OwningProcess -eq $processId } | ForEach-Object { $_.LocalPort })
+  $responde = $false
+  foreach ($puerto in $puertosDelProceso) {
+    if (Test-TcpPort $puerto) { $responde = $true; break }
+  }
+  $rutaCoincide = $processInfo.CommandLine -and
     $processInfo.CommandLine.IndexOf($projectRoot, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
-  if (-not $belongsToProject) {
-    Write-Warning "PID $processId no se reconoce como proceso Node de esta carpeta; no se detuvo."
+  if (-not ($responde -or $rutaCoincide)) {
+    Write-Warning "PID $processId no responde en los puertos del sistema ni apunta a esta carpeta; no se detuvo."
     continue
   }
   Stop-Process -Id $processId -Force -ErrorAction SilentlyContinue
   Write-Host "Detenido Node del proyecto (PID $processId)." -ForegroundColor Yellow
 }
 Write-Host 'PostgreSQL (puerto 5432) no fue modificado.'
+exit 0

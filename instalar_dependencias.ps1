@@ -54,6 +54,42 @@ function Get-PasswordText([string]$Prompt) {
   return $plain
 }
 
+function Get-PostgresMajorVersion([string]$ServiceName) {
+  if ($ServiceName -match '(?:^|-)(\d+)$') { return [int]$Matches[1] }
+  return 0
+}
+
+function Get-PostgresService {
+  $candidates = @(Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue)
+  if ($candidates.Count -eq 0) { return $null }
+  $ranked = foreach ($service in $candidates) {
+    [pscustomobject]@{ Service = $service; Major = (Get-PostgresMajorVersion $service.Name) }
+  }
+  return ($ranked | Sort-Object Major -Descending | Select-Object -First 1).Service
+}
+
+function Get-PostgresBin($Service) {
+  $cim = Get-CimInstance -ClassName Win32_Service -Filter ("Name = '" + $Service.Name.Replace("'", "''") + "'") -ErrorAction SilentlyContinue
+  if ($cim -and $cim.PathName) {
+    $pathName = $cim.PathName.Trim()
+    if ($pathName.StartsWith('"')) {
+      $endQuote = $pathName.IndexOf('"', 1)
+      if ($endQuote -gt 0) { $pathName = $pathName.Substring(1, $endQuote - 1) }
+    } else {
+      $spaceIndex = $pathName.IndexOf(' ')
+      if ($spaceIndex -gt 0) { $pathName = $pathName.Substring(0, $spaceIndex) }
+    }
+    $candidate = Split-Path -Parent $pathName
+    if (Test-Path -LiteralPath (Join-Path $candidate 'psql.exe')) { return $candidate }
+  }
+  $major = Get-PostgresMajorVersion $Service.Name
+  if ($major -gt 0) {
+    $fallback = Join-Path $Env:ProgramFiles ("PostgreSQL\" + $major + '\bin')
+    if (Test-Path -LiteralPath (Join-Path $fallback 'psql.exe')) { return $fallback }
+  }
+  return $null
+}
+
 # PostgreSQL y los instaladores de Windows necesitan elevación administrativa.
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -174,41 +210,41 @@ try {
   $npm = Get-Executable 'npm.cmd' @((Join-Path $nodeDirectory 'npm.cmd'))
   if (-not $npm) { Stop-Setup 'No se encontro npm.cmd junto a Node.js.' }
 
-  $postgresService = Get-Service -Name 'postgresql-x64-16' -ErrorAction SilentlyContinue
+  $postgresService = Get-PostgresService
   if (-not $postgresService) {
     $wingetCommand = Get-Command 'winget.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
     if (-not $wingetCommand) {
       Stop-Setup 'Falta WinGet (App Installer) para instalar PostgreSQL. Instala o actualiza App Installer desde Microsoft Store y vuelve a ejecutar este archivo.'
     }
     $winget = $wingetCommand.Source
-    $otherPostgres = @(Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue)
-    if ($otherPostgres.Count -gt 0) {
-      Stop-Setup ('Se encontro otro servicio PostgreSQL (' + ($otherPostgres.Name -join ', ') + '). Se detuvo para evitar instalar otra version o cambiar una base existente sin diagnostico.')
-    }
     $listener = Get-NetTCPConnection -LocalPort 5432 -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($listener) {
-      Stop-Setup 'El puerto 5432 ya esta ocupado por un proceso que no se identifico como el servicio PostgreSQL 16.'
+      Stop-Setup 'El puerto 5432 ya esta ocupado por un proceso que no se identifico como un servicio de PostgreSQL.'
     }
     Write-Host 'Instalando PostgreSQL 16. En el asistente conserva el puerto 5432, instala Command Line Tools y define una contrasena para postgres.' -ForegroundColor Yellow
     Invoke-Checked $winget @('install', '--id', 'PostgreSQL.PostgreSQL.16', '--exact', '--source', 'winget', '--interactive', '--accept-source-agreements', '--accept-package-agreements')
-    $postgresService = Get-Service -Name 'postgresql-x64-16' -ErrorAction SilentlyContinue
-    if (-not $postgresService) { Stop-Setup 'No se encontro el servicio postgresql-x64-16 despues del instalador. Revisa el asistente de PostgreSQL.' }
+    $postgresService = Get-PostgresService
+    if (-not $postgresService) { Stop-Setup 'No se encontro un servicio de PostgreSQL despues del instalador. Revisa el asistente de PostgreSQL.' }
   } else {
     Write-Host "Servicio encontrado: $($postgresService.Name)"
   }
 
   if ($postgresService.Status -ne 'Running') {
-    Write-Host 'Iniciando PostgreSQL 16...'
+    Write-Host "Iniciando $($postgresService.Name)..."
     Start-Service -Name $postgresService.Name
     $postgresService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
   }
 
-  $pgBin = 'C:\Program Files\PostgreSQL\16\bin'
+  $pgBin = Get-PostgresBin $postgresService
+  if (-not $pgBin) {
+    Stop-Setup "No se pudo determinar la carpeta bin de $($postgresService.Name). Reinstala PostgreSQL incluyendo Command Line Tools."
+  }
   $psql = Get-Executable 'psql.exe' @((Join-Path $pgBin 'psql.exe'))
   $createdb = Get-Executable 'createdb.exe' @((Join-Path $pgBin 'createdb.exe'))
   if (-not $psql -or -not $createdb) {
-    Stop-Setup 'No se encontraron psql.exe y createdb.exe. Vuelve a ejecutar el instalador PostgreSQL 16 e incluye Command Line Tools.'
+    Stop-Setup "No se encontraron psql.exe y createdb.exe en $pgBin. Reinstala PostgreSQL e incluye Command Line Tools."
   }
+  Write-Host "Usando PostgreSQL desde $pgBin"
 
   Write-Host 'Instalando dependencias de backend y frontend con los archivos package-lock.json...'
   foreach ($project in @($backend, $frontend)) {
@@ -316,6 +352,7 @@ try {
     $dbAdminPassword = Get-PasswordText "Escribe la contrasena del usuario $dbAdminUser (entrada oculta)"
     $env:PGPASSWORD = $dbAdminPassword
     $connection = @('-X', '-w', '-h', '127.0.0.1', '-p', '5432', '-U', $dbAdminUser)
+    $createdbConnection = @('-w', '-h', '127.0.0.1', '-p', '5432', '-U', $dbAdminUser)
     try {
       $probe = & $psql @connection '-d' 'postgres' '-tAc' 'SELECT 1'
       if ($LASTEXITCODE -ne 0 -or ($probe | Out-String).Trim() -ne '1') {
@@ -327,7 +364,7 @@ try {
       $createdDatabase = ($databaseExists | Out-String).Trim() -ne '1'
       if ($createdDatabase) {
         Write-Host 'Creando canchas_db y aplicando su esquema y datos de demostracion...'
-        Invoke-Checked $createdb ($connection + @('canchas_db'))
+        Invoke-Checked $createdb ($createdbConnection + @('canchas_db'))
         Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $schema))
         Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $seed))
       } else {

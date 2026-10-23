@@ -122,8 +122,17 @@ if ($config['PORT'] -and $config['PORT'] -ne '3000') {
 if ($dbPort -notmatch '^\d{1,5}$' -or [int]$dbPort -lt 1 -or [int]$dbPort -gt 65535) { Fail 'DB_PORT de backend\.env no es valido.' }
 if ([string]::IsNullOrWhiteSpace($dbPassword)) { Fail 'DB_PASSWORD esta vacio en backend\.env.' }
 
-$pgService = Get-Service -Name 'postgresql-x64-16' -ErrorAction SilentlyContinue
-if (-not $pgService) { Fail 'No se encontro el servicio PostgreSQL 16. Ejecuta instalar_dependencias.bat.' }
+$pgService = $null
+$pgServices = @(Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue)
+if ($pgServices.Count -gt 0) {
+  $rankedServices = foreach ($service in $pgServices) {
+    $major = 0
+    if ($service.Name -match '(?:^|-)(\d+)$') { $major = [int]$Matches[1] }
+    [pscustomobject]@{ Service = $service; Major = $major }
+  }
+  $pgService = ($rankedServices | Sort-Object Major -Descending | Select-Object -First 1).Service
+}
+if (-not $pgService) { Fail 'No se encontro ningun servicio de PostgreSQL. Ejecuta instalar_dependencias.bat.' }
 if ($pgService.Status -ne 'Running') {
   Write-Host "Iniciando $($pgService.Name)..." -ForegroundColor Yellow
   try {
@@ -134,9 +143,25 @@ if ($pgService.Status -ne 'Running') {
   }
 }
 
-$pgBin = 'C:\Program Files\PostgreSQL\16\bin'
-$psql = Find-Program 'psql.exe' @((Join-Path $pgBin 'psql.exe'))
-if (-not $psql) { Fail 'No se encontro psql.exe. Reinstala PostgreSQL 16 incluyendo Command Line Tools.' }
+$pgBinCandidates = @()
+$pgCimService = Get-CimInstance -ClassName Win32_Service -Filter ("Name = '" + $pgService.Name.Replace("'", "''") + "'") -ErrorAction SilentlyContinue
+if ($pgCimService -and $pgCimService.PathName) {
+  $pgPathName = $pgCimService.PathName.Trim()
+  if ($pgPathName.StartsWith('"')) {
+    $pgEndQuote = $pgPathName.IndexOf('"', 1)
+    if ($pgEndQuote -gt 0) { $pgPathName = $pgPathName.Substring(1, $pgEndQuote - 1) }
+  } else {
+    $pgSpaceIndex = $pgPathName.IndexOf(' ')
+    if ($pgSpaceIndex -gt 0) { $pgPathName = $pgPathName.Substring(0, $pgSpaceIndex) }
+  }
+  $pgBinCandidates += Split-Path -Parent $pgPathName
+}
+if ($pgService.Name -match '(?:^|-)(\d+)$') {
+  $pgBinCandidates += (Join-Path $Env:ProgramFiles ('PostgreSQL\' + $Matches[1] + '\bin'))
+}
+$psqlCandidates = @($pgBinCandidates | ForEach-Object { Join-Path $_ 'psql.exe' })
+$psql = Find-Program 'psql.exe' $psqlCandidates
+if (-not $psql) { Fail 'No se encontro psql.exe. Reinstala PostgreSQL incluyendo Command Line Tools.' }
 
 # El arranque solo consulta la base: nunca aplica esquema ni vuelve a cargar el seed.
 $env:PGPASSWORD = $dbPassword
@@ -206,7 +231,7 @@ if (Port-In-Use $frontendPort) {
   $webProcess = Start-Process -FilePath $node -ArgumentList $frontendArguments -WorkingDirectory $frontend -WindowStyle Hidden -PassThru -RedirectStandardOutput $webOut -RedirectStandardError $webErr
 }
 Wait-ForHttp $frontendUrl 'El frontend' $webProcess $webErr
-if (-not (Test-HttpContains $frontendUrl 'Iniciar sesión')) { Fail 'El frontend responde, pero no se encontro la pantalla de inicio de sesion esperada.' }
+if (-not (Test-HttpContains $frontendUrl 'Iniciar sesi')) { Fail 'El frontend responde, pero no se encontro la pantalla de inicio de sesion esperada.' }
 
 Write-Host "API lista: $apiUrl" -ForegroundColor Green
 Write-Host "Aplicacion lista: http://127.0.0.1:$frontendPort/" -ForegroundColor Green
