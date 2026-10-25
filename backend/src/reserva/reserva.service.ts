@@ -37,6 +37,9 @@ import {
   serializarReserva,
 } from './reserva.serializer';
 import {
+  DURACION_MAXIMA_RESERVA_MINUTOS,
+  HORA_APERTURA_RESERVAS,
+  HORA_CIERRE_RESERVAS,
   NOMBRES_DIA_SEMANA,
   calcularDuracionMinutos,
   calcularSubtotal,
@@ -724,6 +727,18 @@ export class ReservaService {
     if (!Number.isFinite(duracion) || duracion <= 0) {
       throw new BadRequestException(
         'La hora final debe ser posterior a la hora inicial.',
+      );
+    }
+    const inicio = horaAMinutos(horaInicio);
+    const fin = horaAMinutos(horaFin);
+    if (inicio < HORA_APERTURA_RESERVAS || fin > HORA_CIERRE_RESERVAS) {
+      throw new BadRequestException(
+        'El horario de la reserva debe estar entre las 08:00 y las 20:00.',
+      );
+    }
+    if (duracion > DURACION_MAXIMA_RESERVA_MINUTOS) {
+      throw new BadRequestException(
+        'La reserva no puede superar las 4 horas.',
       );
     }
     if (

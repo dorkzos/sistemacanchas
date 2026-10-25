@@ -8,6 +8,11 @@
 export const ZONA_HORARIA_NEGOCIO =
   process.env.BUSINESS_TIMEZONE?.trim() || 'America/La_Paz';
 
+/** Ventana comercial de reservas, en minutos desde medianoche. */
+export const HORA_APERTURA_RESERVAS = 8 * 60;
+export const HORA_CIERRE_RESERVAS = 20 * 60;
+export const DURACION_MAXIMA_RESERVA_MINUTOS = 4 * 60;
+
 const FORMATO_FECHA = new Intl.DateTimeFormat('en-US', {
   timeZone: ZONA_HORARIA_NEGOCIO,
   year: 'numeric',

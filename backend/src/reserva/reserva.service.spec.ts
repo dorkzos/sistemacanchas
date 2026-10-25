@@ -202,6 +202,41 @@ describe('ReservaService', () => {
     expect(reservaRepository.save).not.toHaveBeenCalled();
   });
 
+  it('rechaza reservas fuera del horario comercial de 08:00 a 20:00', async () => {
+    await expect(service.crearReserva(dto('07:00', '08:00'))).rejects.toThrow(
+      'entre las 08:00 y las 20:00',
+    );
+    await expect(service.crearReserva(dto('19:00', '21:00'))).rejects.toThrow(
+      'entre las 08:00 y las 20:00',
+    );
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('rechaza reservas de más de 4 horas', async () => {
+    await expect(service.crearReserva(dto('08:00', '13:00'))).rejects.toThrow(
+      'no puede superar las 4 horas',
+    );
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('permite una reserva de exactamente 4 horas', async () => {
+    courtRows = [cancha()];
+    disponibilidadService.horariosDeCancha.mockResolvedValue([
+      {
+        codHorario: 1,
+        horaInicio: '08:00:00',
+        horaFinal: '22:00:00',
+        diaSemana: null,
+        activo: true,
+      },
+    ]);
+
+    await service.crearReserva(dto('16:00', '20:00'));
+
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+    expect(reservaRepository.save).toHaveBeenCalledTimes(1);
+  });
+
   it('respeta el día de la semana configurado', async () => {
     courtRows = [cancha()];
     disponibilidadService.horariosDeCancha.mockResolvedValue([
