@@ -1,4 +1,4 @@
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/api';
 
 type ApiRecord = Record<string, unknown>;
 
@@ -34,6 +34,7 @@ export type PagoApi = {
   estado?: string;
   fechaPago?: string;
   referenciaPago?: string;
+  motivoRevision?: string | null;
   comprobante?: { id_comprobante?: number; codigoUnico?: string; fechaEmision?: string } | null;
   reserva?: {
     id_reserva?: number;
@@ -219,7 +220,8 @@ export const PagosService = {
   },
   async crear(data: { id_reserva: number; metodo: string }) {
     const { id_reserva, metodo } = data;
-    return solicitar<PagoApi>(`${API_URL}/pagos`, tokenRequestOptions({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id_reserva, metodo }) }), 'No se pudo registrar el pago');
+    const idempotencyKey = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    return solicitar<PagoApi>(`${API_URL}/pagos`, tokenRequestOptions({ method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey }, body: JSON.stringify({ id_reserva, metodo }) }), 'No se pudo registrar el pago');
   },
   async metodos(): Promise<string[]> {
     const data = await solicitar<unknown>(`${API_URL}/pagos/metodos`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudieron cargar los métodos de pago');
@@ -232,13 +234,21 @@ export const PagosService = {
   async saldo(): Promise<{ pendingBalance: number; pendingReservations: number }> {
     return solicitar(`${API_URL}/pagos/saldo`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudo cargar el saldo pendiente');
   },
-  async historial(filters: { desde?: string; hasta?: string; estado?: string; pagina?: number; limite?: number } = {}): Promise<{ items: PagoApi[]; total: number; pagina: number; limite: number }> {
+  async historial(filters: { desde?: string; hasta?: string; estado?: string; metodo?: string; buscar?: string; ordenarPor?: string; direccion?: string; pagina?: number; limite?: number } = {}): Promise<{ items: PagoApi[]; total: number; pagina: number; limite: number; totalPaginas: number }> {
     const search = new URLSearchParams();
     Object.entries(filters).forEach(([key, value]) => { if (value) search.set(key, String(value)); });
     return solicitar(`${API_URL}/pagos/historial${search.size ? `?${search.toString()}` : ''}`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudo cargar el historial de pagos');
   },
   async comprobante(id: number): Promise<PagoApi> {
     return solicitar(`${API_URL}/pagos/${id}/comprobante`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudo cargar el comprobante');
+  },
+  async indicadores(filters: { desde?: string; hasta?: string; estado?: string; metodo?: string; buscar?: string } = {}): Promise<Array<{ estado: string; cantidad: number; monto: number }>> {
+    const search = new URLSearchParams();
+    Object.entries(filters).forEach(([key, value]) => { if (value) search.set(key, String(value)); });
+    return solicitar(`${API_URL}/pagos/admin/indicadores${search.size ? `?${search.toString()}` : ''}`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudieron cargar los indicadores de pagos');
+  },
+  async conciliacion(): Promise<{ consistente: boolean; pagosAprobadosSinReservaConfirmada: unknown[]; reservasConfirmadasSinPagoAprobado: unknown[]; pagosPendientesSinResolver: unknown[] }> {
+    return solicitar(`${API_URL}/pagos/admin/conciliacion`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudo realizar la conciliación');
   },
 };
 

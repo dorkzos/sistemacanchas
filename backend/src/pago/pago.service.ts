@@ -1,17 +1,21 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { Brackets, DataSource, In, MoreThan, Repository, SelectQueryBuilder } from 'typeorm';
 import { DetalleReserva } from '../detalle_reserva/entities/detalle_reserva.entity';
 import { Reserva } from '../reserva/entities/reserva.entity';
 import { Comprobante } from './entities/comprobante.entity';
 import { Pago } from './entities/pago.entity';
+import { PagoAuditoria } from './entities/pago-auditoria.entity';
 import { CreatePagoDto } from './dto/create-pago.dto';
 import { HistoryQueryDto } from './dto/history-query.dto';
 import {
@@ -29,6 +33,7 @@ export class PagoService {
 
   constructor(
     @InjectRepository(Pago) private readonly pagoRepository: Repository<Pago>,
+    @InjectRepository(PagoAuditoria) private readonly auditoriaRepository: Repository<PagoAuditoria>,
     @InjectRepository(Reserva) private readonly reservaRepository: Repository<Reserva>,
     @InjectRepository(DetalleReserva) private readonly detalleRepository: Repository<DetalleReserva>,
     @InjectDataSource() private readonly dataSource: DataSource,
@@ -59,9 +64,29 @@ export class PagoService {
     return reserva;
   }
 
-  async create(dto: CreatePagoDto, usuarioId?: string) {
+  async create(dto: CreatePagoDto, usuarioId?: string, idempotencyKey?: string, ip?: string) {
     if (dto.simulateResult && process.env.NODE_ENV === 'production') {
       throw new BadRequestException('La simulación del resultado solo está disponible en desarrollo.');
+    }
+
+    if (!usuarioId) throw new ForbiddenException('No se pudo identificar al usuario.');
+    await this.validarLimiteIntentos(usuarioId, dto.id_reserva, ip);
+
+    const clave = idempotencyKey?.trim();
+    if (clave && !/^[A-Za-z0-9_-]{16,100}$/.test(clave)) {
+      throw new BadRequestException('La clave de idempotencia no es válida.');
+    }
+    if (clave) {
+      const existente = await this.pagoRepository.findOne({
+        where: { idempotencyKey: clave },
+        relations: { reserva: true, comprobante: true },
+      });
+      if (existente) {
+        if (existente.reserva?.id_reserva !== dto.id_reserva) {
+          throw new ConflictException('La clave de idempotencia ya fue usada en otra reserva.');
+        }
+        return existente;
+      }
     }
 
     const reserva = await this.getReservationDetail(dto.id_reserva, usuarioId);
@@ -87,7 +112,10 @@ export class PagoService {
       metodo: dto.metodo,
       referenciaPago: null,
       estado: PagoEstado.PENDIENTE,
+      idempotencyKey: clave || null,
+      motivoRevision: null,
     }));
+    await this.registrarAuditoria(pagoPendiente, usuarioId, null, PagoEstado.PENDIENTE, 'Intento de pago creado.', ip);
 
     let resultado: Awaited<ReturnType<PaymentGateway['processPayment']>>;
     try {
@@ -102,13 +130,14 @@ export class PagoService {
       pagoPendiente.estado = PagoEstado.ERROR;
       pagoPendiente.referenciaPago = `SIM-ERROR-${pagoPendiente.id_pago}`;
       const pagoConError = await this.pagoRepository.save(pagoPendiente);
+      await this.registrarAuditoria(pagoConError, usuarioId, PagoEstado.PENDIENTE, PagoEstado.ERROR, 'La pasarela no respondió correctamente.', ip);
       await this.notificarResultado(reserva.usuario?.id ?? usuarioId ?? '', pagoPendiente.id_pago, PagoEstado.ERROR);
       return pagoConError;
     }
 
     if (resultado.status === PagoEstado.APROBADO) {
       try {
-        const pagoAprobado = await this.approvePayment(pagoPendiente.id_pago, resultado.reference);
+        const pagoAprobado = await this.approvePayment(pagoPendiente.id_pago, resultado.reference, usuarioId, ip);
         await this.notificarResultado(reserva.usuario?.id ?? usuarioId ?? '', pagoPendiente.id_pago, PagoEstado.APROBADO);
         return pagoAprobado;
       } catch (error) {
@@ -120,8 +149,39 @@ export class PagoService {
     pagoPendiente.estado = resultado.status;
     pagoPendiente.referenciaPago = resultado.reference;
     const pagoFinal = await this.pagoRepository.save(pagoPendiente);
+    await this.registrarAuditoria(pagoFinal, usuarioId, PagoEstado.PENDIENTE, resultado.status, 'Resultado informado por la pasarela simulada.', ip);
     await this.notificarResultado(reserva.usuario?.id ?? usuarioId ?? '', pagoPendiente.id_pago, resultado.status);
     return pagoFinal;
+  }
+
+  private async registrarAuditoria(
+    pago: Pago,
+    usuarioId: string | null,
+    estadoAnterior: string | null,
+    estadoNuevo: string,
+    motivo: string,
+    ip?: string,
+  ): Promise<void> {
+    await this.auditoriaRepository.save(this.auditoriaRepository.create({
+      pago,
+      usuarioId,
+      estadoAnterior,
+      estadoNuevo,
+      motivo,
+      direccionIp: ip?.slice(0, 64) || null,
+    }));
+  }
+
+  private async validarLimiteIntentos(usuarioId: string, reservaId: number, ip?: string): Promise<void> {
+    const fecha = MoreThan(new Date(Date.now() - 5 * 60_000));
+    const conteos = await Promise.all([
+      this.auditoriaRepository.count({ where: { usuarioId, fecha } }),
+      this.auditoriaRepository.count({ where: { pago: { reserva: { id_reserva: reservaId } }, fecha } }),
+      ip ? this.auditoriaRepository.count({ where: { direccionIp: ip.slice(0, 64), fecha } }) : Promise.resolve(0),
+    ]);
+    if (conteos.some((cantidad) => cantidad >= 8)) {
+      throw new HttpException('Demasiados intentos de pago. Espera unos minutos antes de volver a intentar.', HttpStatus.TOO_MANY_REQUESTS);
+    }
   }
 
   private async notificarResultado(usuarioId: string, pagoId: number, estado: PagoEstado): Promise<void> {
@@ -143,13 +203,21 @@ export class PagoService {
     return Number(detalles.reduce((suma, detalle) => suma + (Number(detalle?.subtotal) || 0), 0).toFixed(2));
   }
 
-  private async approvePayment(idPago: number, referencia: string) {
+  private async approvePayment(idPago: number, referencia: string, usuarioId?: string, ip?: string) {
     const resultado = await this.dataSource.transaction(async (manager) => {
       const pago = await manager.findOne(Pago, {
         where: { id_pago: idPago },
         lock: { mode: 'pessimistic_write' },
       });
       if (!pago) throw new NotFoundException('El pago no existe.');
+      const auditarRevision = async (motivo: string) => manager.save(manager.create(PagoAuditoria, {
+        pago,
+        usuarioId: usuarioId ?? null,
+        estadoAnterior: PagoEstado.PENDIENTE,
+        estadoNuevo: PagoEstado.ERROR,
+        motivo,
+        direccionIp: ip?.slice(0, 64) || null,
+      }));
 
       const pagoConReserva = await manager.findOne(Pago, {
         where: { id_pago: idPago },
@@ -158,7 +226,9 @@ export class PagoService {
       if (!pagoConReserva?.reserva) {
         pago.estado = PagoEstado.ERROR;
         pago.referenciaPago = referencia;
+        pago.motivoRevision = 'La reserva asociada no existe.';
         await manager.save(pago);
+        await auditarRevision(pago.motivoRevision);
         return { confirmado: false as const, mensaje: 'La reserva del pago no existe; el resultado requiere revisión.' };
       }
       const reserva = await manager.findOne(Reserva, {
@@ -168,7 +238,9 @@ export class PagoService {
       if (!reserva) {
         pago.estado = PagoEstado.ERROR;
         pago.referenciaPago = referencia;
+        pago.motivoRevision = 'La reserva asociada no existe.';
         await manager.save(pago);
+        await auditarRevision(pago.motivoRevision);
         return { confirmado: false as const, mensaje: 'La reserva no existe; el resultado del pago requiere revisión.' };
       }
       if (reserva.fecha_limite_pago && reserva.fecha_limite_pago.getTime() < Date.now()) {
@@ -176,13 +248,17 @@ export class PagoService {
         await manager.save(reserva);
         pago.estado = PagoEstado.ERROR;
         pago.referenciaPago = referencia;
+        pago.motivoRevision = 'La reserva venció antes de confirmar el pago.';
         await manager.save(pago);
+        await auditarRevision(pago.motivoRevision);
         return { confirmado: false as const, mensaje: 'La reserva venció antes de confirmarse el pago; el resultado requiere revisión.' };
       }
       if (!ESTADOS_RESERVA_PENDIENTE_PAGO.includes(reserva.estado as never)) {
         pago.estado = PagoEstado.ERROR;
         pago.referenciaPago = referencia;
+        pago.motivoRevision = 'La reserva dejó de estar pendiente durante el proceso.';
         await manager.save(pago);
+        await auditarRevision(pago.motivoRevision);
         return { confirmado: false as const, mensaje: 'La reserva ya no está pendiente de pago; el resultado requiere revisión.' };
       }
 
@@ -193,14 +269,26 @@ export class PagoService {
       if (aprobadoExistente && aprobadoExistente.id_pago !== pago.id_pago) {
         pago.estado = PagoEstado.ERROR;
         pago.referenciaPago = referencia;
+        pago.motivoRevision = 'La reserva ya tiene otro pago aprobado.';
         await manager.save(pago);
+        await auditarRevision(pago.motivoRevision);
         return { confirmado: false as const, mensaje: 'La reserva ya tiene otro pago aprobado; el resultado requiere revisión.' };
       }
 
       pago.estado = PagoEstado.APROBADO;
       pago.referenciaPago = referencia;
       pago.fechaPago = new Date();
+      pago.motivoRevision = null;
       await manager.save(pago);
+
+      await manager.save(manager.create(PagoAuditoria, {
+        pago,
+        usuarioId: usuarioId ?? null,
+        estadoAnterior: PagoEstado.PENDIENTE,
+        estadoNuevo: PagoEstado.APROBADO,
+        motivo: 'Pago aprobado, reserva confirmada y comprobante generado.',
+        direccionIp: ip?.slice(0, 64) || null,
+      }));
 
       reserva.estado = 'CONFIRMADA';
       await manager.save(reserva);
@@ -287,17 +375,18 @@ export class PagoService {
       .leftJoinAndSelect('detalle.cancha', 'cancha')
       .leftJoinAndSelect('pago.comprobante', 'comprobante');
 
-    if (query.desde) {
-      consulta.andWhere('pago.fechaPago >= :desde', { desde: new Date(`${query.desde}T00:00:00.000Z`) });
-    }
-    if (query.hasta) {
-      consulta.andWhere('pago.fechaPago <= :hasta', { hasta: new Date(`${query.hasta}T23:59:59.999Z`) });
-    }
-    if (query.estado) consulta.andWhere('pago.estado = :estado', { estado: query.estado });
-    if (usuarioId) consulta.andWhere('usuario.id = :usuarioId', { usuarioId });
+    this.aplicarFiltros(consulta, query, usuarioId);
+
+    const columnas = {
+      fecha: 'pago.fechaPago',
+      monto: 'pago.monto',
+      estado: 'pago.estado',
+    } as const;
+    const ordenarPor = columnas[query.ordenarPor ?? 'fecha'];
+    const direccion = query.direccion ?? 'DESC';
 
     const [items, total] = await consulta
-      .orderBy('pago.fechaPago', 'DESC')
+      .orderBy(ordenarPor, direccion)
       .skip((pagina - 1) * limite)
       .take(limite)
       .getManyAndCount();
@@ -307,7 +396,92 @@ export class PagoService {
       total,
       pagina,
       limite,
+      totalPaginas: Math.max(1, Math.ceil(total / limite)),
     };
+  }
+
+  async getAdminIndicators(query: HistoryQueryDto) {
+    const consulta = this.pagoRepository
+      .createQueryBuilder('pago')
+      .leftJoin('pago.reserva', 'reserva')
+      .leftJoin('reserva.usuario', 'usuario')
+      .leftJoin('pago.comprobante', 'comprobante')
+      .select('pago.estado', 'estado')
+      .addSelect('COUNT(pago.id_pago)', 'cantidad')
+      .addSelect('COALESCE(SUM(pago.monto), 0)', 'monto');
+    this.aplicarFiltros(consulta, query);
+    const grupos = await consulta.groupBy('pago.estado').getRawMany<{ estado: string; cantidad: string; monto: string }>();
+    return grupos.map((grupo) => ({
+      estado: grupo.estado,
+      cantidad: Number(grupo.cantidad),
+      monto: Number(Number(grupo.monto).toFixed(2)),
+    }));
+  }
+
+  async getReconciliation() {
+    const pagosSinConfirmacion = await this.pagoRepository
+      .createQueryBuilder('pago')
+      .innerJoin('pago.reserva', 'reserva')
+      .where('pago.estado = :aprobado', { aprobado: PagoEstado.APROBADO })
+      .andWhere('reserva.estado <> :confirmada', { confirmada: 'CONFIRMADA' })
+      .select(['pago.id_pago AS id_pago', 'reserva.id_reserva AS id_reserva', 'reserva.estado AS estado_reserva'])
+      .getRawMany();
+    const reservasSinPago = await this.reservaRepository
+      .createQueryBuilder('reserva')
+      .leftJoin('reserva.pagos', 'pago', 'pago.estado = :aprobado', { aprobado: PagoEstado.APROBADO })
+      .where('reserva.estado = :confirmada', { confirmada: 'CONFIRMADA' })
+      .andWhere('pago.id_pago IS NULL')
+      .select(['reserva.id_reserva AS id_reserva'])
+      .getRawMany();
+    const pendientesSinResolver = await this.pagoRepository
+      .createQueryBuilder('pago')
+      .where('pago.estado = :pendiente', { pendiente: PagoEstado.PENDIENTE })
+      .andWhere("pago.fechaPago < NOW() - INTERVAL '5 minutes'")
+      .select(['pago.id_pago AS id_pago', 'pago.fechaPago AS fecha_pago'])
+      .getRawMany();
+    return {
+      consistente: pagosSinConfirmacion.length === 0 && reservasSinPago.length === 0 && pendientesSinResolver.length === 0,
+      pagosAprobadosSinReservaConfirmada: pagosSinConfirmacion,
+      reservasConfirmadasSinPagoAprobado: reservasSinPago,
+      pagosPendientesSinResolver: pendientesSinResolver,
+    };
+  }
+
+  async getAudit(idPago: number) {
+    await this.findOne(idPago);
+    return this.auditoriaRepository.find({
+      where: { pago: { id_pago: idPago } },
+      order: { fecha: 'ASC' },
+    });
+  }
+
+  private aplicarFiltros(
+    consulta: SelectQueryBuilder<Pago>,
+    query: HistoryQueryDto,
+    usuarioId?: string,
+  ): void {
+    if (query.desde && query.hasta && query.desde > query.hasta) {
+      throw new BadRequestException('La fecha inicial no puede ser posterior a la fecha final.');
+    }
+    if (query.desde) {
+      consulta.andWhere('pago.fechaPago >= :desde', { desde: new Date(`${query.desde}T00:00:00-04:00`) });
+    }
+    if (query.hasta) {
+      consulta.andWhere('pago.fechaPago <= :hasta', { hasta: new Date(`${query.hasta}T23:59:59.999-04:00`) });
+    }
+    if (query.estado) consulta.andWhere('pago.estado = :estado', { estado: query.estado });
+    if (query.metodo) consulta.andWhere('pago.metodo = :metodo', { metodo: query.metodo });
+    if (usuarioId) consulta.andWhere('usuario.id = :usuarioId', { usuarioId });
+    const buscar = query.buscar?.trim();
+    if (buscar) {
+      consulta.andWhere(new Brackets((subconsulta) => {
+        subconsulta
+          .where('CAST(pago.id_pago AS TEXT) ILIKE :buscar', { buscar: `%${buscar}%` })
+          .orWhere('CAST(reserva.id_reserva AS TEXT) ILIKE :buscar', { buscar: `%${buscar}%` })
+          .orWhere('pago.referenciaPago ILIKE :buscar', { buscar: `%${buscar}%` })
+          .orWhere('comprobante.codigoUnico ILIKE :buscar', { buscar: `%${buscar}%` });
+      }));
+    }
   }
 
   findAll() {

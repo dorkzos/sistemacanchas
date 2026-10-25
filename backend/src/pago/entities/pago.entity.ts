@@ -26,6 +26,12 @@ export class Pago {
   @Column({ type: 'varchar', length: 20, default: 'PENDIENTE' })
   estado: string;
 
+  @Column({ name: 'idempotency_key', type: 'varchar', length: 100, nullable: true, unique: true })
+  idempotencyKey: string | null;
+
+  @Column({ name: 'motivo_revision', type: 'varchar', length: 300, nullable: true })
+  motivoRevision: string | null;
+
   @OneToOne(() => Comprobante, (comprobante) => comprobante.pago)
   comprobante: Comprobante;
 }

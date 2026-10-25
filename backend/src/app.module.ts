@@ -16,6 +16,8 @@ import { PagoModule } from './pago/pago.module';
 import { EventoModule } from './evento/evento.module';
 import { NotificacionModule } from './notificacion/notificacion.module';
 import { ReporteModule } from './reporte/reporte.module';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { CorrelationIdInterceptor } from './common/correlation-id.interceptor';
 
 @Module({
   imports: [
@@ -71,6 +73,9 @@ import { ReporteModule } from './reporte/reporte.module';
     ReporteModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    { provide: APP_INTERCEPTOR, useClass: CorrelationIdInterceptor },
+  ],
 })
 export class AppModule {}

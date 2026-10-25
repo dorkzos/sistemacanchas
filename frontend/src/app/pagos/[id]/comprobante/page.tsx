@@ -17,6 +17,7 @@ export default function ComprobantePagoPage() {
   const [pago, setPago] = useState<PagoApi | null>(null);
   const [error, setError] = useState("");
   const [cargando, setCargando] = useState(true);
+  const [descargando, setDescargando] = useState(false);
 
   useEffect(() => {
     const token = window.localStorage.getItem("access_token") ?? window.localStorage.getItem("token");
@@ -36,15 +37,55 @@ export default function ComprobantePagoPage() {
       .finally(() => setCargando(false));
   }, [params.id, router]);
 
+  async function descargarPdf() {
+    if (!pago?.comprobante) return;
+    try {
+      setDescargando(true);
+      const { jsPDF } = await import("jspdf");
+      const pdf = new jsPDF({ unit: "mm", format: "a4" });
+      const reserva = pago.reserva;
+      let y = 22;
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(18);
+      pdf.text("Comprobante de pago", 18, y);
+      y += 10;
+      pdf.setFontSize(11);
+      pdf.text(`Codigo: ${pago.comprobante.codigoUnico ?? "-"}`, 18, y);
+      y += 8;
+      pdf.setFont("helvetica", "normal");
+      [`Pago: #${pago.id_pago}`, `Reserva: #${reserva?.id_reserva ?? "-"}`, `Monto: ${dinero(pago.monto)}`, `Metodo: ${pago.metodo ?? "-"}`, `Referencia: ${pago.referenciaPago ?? "-"}`, `Fecha: ${fecha(pago.fechaPago)}`]
+        .forEach((linea) => { pdf.text(linea, 18, y); y += 7; });
+      y += 4;
+      pdf.setFont("helvetica", "bold");
+      pdf.text("Detalle de reserva", 18, y);
+      y += 8;
+      pdf.setFont("helvetica", "normal");
+      (reserva?.detalles ?? []).forEach((detalle) => {
+        const linea = `${detalle.cancha?.nombreCancha ?? "Cancha deportiva"} | ${detalle.hora_inicio ?? "-"}-${detalle.hora_fin ?? "-"} | ${dinero(detalle.subtotal)}`;
+        pdf.text(linea.slice(0, 110), 18, y);
+        y += 7;
+      });
+      pdf.save(`comprobante-${pago.comprobante.codigoUnico ?? pago.id_pago}.pdf`);
+    } catch {
+      setError("No se pudo descargar el comprobante en PDF.");
+    } finally {
+      setDescargando(false);
+    }
+  }
+
+  async function copiarCodigo() {
+    if (pago?.comprobante?.codigoUnico) await navigator.clipboard.writeText(pago.comprobante.codigoUnico);
+  }
+
   if (cargando) return <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#f0fdf4", color: "#14532d" }}>Cargando comprobante…</main>;
   if (error || !pago?.comprobante) return <main style={{ maxWidth: 720, margin: "60px auto", padding: 24, color: "#9f1239" }}><p role="alert">{error || "No existe un comprobante para este pago."}</p><Link href="/pagos" style={{ color: "#146c43" }}>Volver a pagos</Link></main>;
 
   const reserva = pago.reserva;
   return (
     <main style={{ minHeight: "100vh", background: "#f1f5f9", padding: 28, color: "#173525" }}>
-      <div className="no-print" style={{ maxWidth: 780, margin: "0 auto 18px", display: "flex", justifyContent: "space-between" }}>
+      <div className="no-print" style={{ maxWidth: 780, margin: "0 auto 18px", display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
         <Link href="/pagos" style={{ color: "#146c43" }}>← Volver a pagos</Link>
-        <button type="button" onClick={() => window.print()} style={{ background: "#198754", color: "white", border: 0, borderRadius: 7, padding: "9px 15px", fontWeight: 700 }}>Imprimir / guardar como PDF</button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" onClick={() => void copiarCodigo()} style={{ background: "white", color: "#146c43", border: "1px solid #198754", borderRadius: 7, padding: "9px 15px", fontWeight: 700 }}>Copiar código</button><button type="button" disabled={descargando} onClick={() => void descargarPdf()} style={{ background: "#146c43", color: "white", border: 0, borderRadius: 7, padding: "9px 15px", fontWeight: 700 }}>{descargando ? "Generando…" : "Descargar PDF"}</button><button type="button" onClick={() => window.print()} style={{ background: "#198754", color: "white", border: 0, borderRadius: 7, padding: "9px 15px", fontWeight: 700 }}>Imprimir</button></div>
       </div>
       <article style={{ maxWidth: 780, margin: "0 auto", background: "white", padding: 36, borderRadius: 12, boxShadow: "0 6px 24px rgba(15,23,42,.08)" }}>
         <header style={{ display: "flex", justifyContent: "space-between", gap: 20, borderBottom: "2px solid #d8eee0", paddingBottom: 20 }}>

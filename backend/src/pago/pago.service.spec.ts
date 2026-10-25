@@ -6,6 +6,7 @@ import { NotificacionService } from '../notificacion/notificacion.service';
 import { Reserva } from '../reserva/entities/reserva.entity';
 import { Comprobante } from './entities/comprobante.entity';
 import { Pago } from './entities/pago.entity';
+import { PagoAuditoria } from './entities/pago-auditoria.entity';
 import { PAYMENT_GATEWAY } from './gateways/payment-gateway.interface';
 import { PagoEstado, PagoMetodo } from './pago.enums';
 import { PagoService } from './pago.service';
@@ -20,6 +21,7 @@ function repositorio() {
     save: jest.fn((value) => Promise.resolve({ id_pago: 7, ...value })),
     exists: jest.fn(),
     update: jest.fn(),
+    count: jest.fn().mockResolvedValue(0),
     createQueryBuilder: jest.fn(),
   };
 }
@@ -45,6 +47,7 @@ describe('PagoService', () => {
       providers: [
         PagoService,
         { provide: getRepositoryToken(Pago), useValue: pagos },
+        { provide: getRepositoryToken(PagoAuditoria), useValue: repositorio() },
         { provide: getRepositoryToken(Reserva), useValue: reservas },
         { provide: getRepositoryToken(DetalleReserva), useValue: detalles },
         { provide: getRepositoryToken(Comprobante), useValue: repositorio() },
@@ -98,6 +101,7 @@ describe('PagoService', () => {
       total: 0,
       pagina: 1,
       limite: 10,
+      totalPaginas: 1,
     });
     expect(consulta.andWhere).toHaveBeenCalledWith('usuario.id = :usuarioId', { usuarioId });
   });
@@ -121,6 +125,34 @@ describe('PagoService', () => {
     expect(consulta.andWhere).toHaveBeenCalledWith('pago.estado = :estado', { estado: PagoEstado.APROBADO });
     expect(consulta.skip).toHaveBeenCalledWith(5);
     expect(consulta.take).toHaveBeenCalledWith(5);
+  });
+
+  it('filtra por método y aplica el orden solicitado', async () => {
+    const consulta = constructorConsulta([], 0);
+    pagos.createQueryBuilder.mockReturnValue(consulta);
+
+    await service.getHistory(usuarioId, {
+      metodo: PagoMetodo.TARJETA,
+      ordenarPor: 'monto',
+      direccion: 'ASC',
+      pagina: 1,
+      limite: 10,
+    });
+
+    expect(consulta.andWhere).toHaveBeenCalledWith('pago.metodo = :metodo', { metodo: PagoMetodo.TARJETA });
+    expect(consulta.orderBy).toHaveBeenCalledWith('pago.monto', 'ASC');
+  });
+
+  it('devuelve el mismo pago cuando se repite una clave de idempotencia', async () => {
+    const existente = { id_pago: 21, reserva: { id_reserva: 1 }, estado: PagoEstado.APROBADO };
+    pagos.findOne.mockResolvedValue(existente);
+
+    await expect(service.create(
+      { id_reserva: 1, metodo: PagoMetodo.QR },
+      usuarioId,
+      '12345678-1234-4123-8123-123456789012',
+    )).resolves.toBe(existente);
+    expect(gateway.processPayment).not.toHaveBeenCalled();
   });
 
   it('calcula el monto con los detalles del servidor, no con el cliente', async () => {

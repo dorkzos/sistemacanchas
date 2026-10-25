@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  Headers,
   Param,
   ParseIntPipe,
   Post,
@@ -55,6 +56,24 @@ export class PagoController {
     return this.pagoService.getHistory(clienteId, query);
   }
 
+  @Get('admin/indicadores')
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
+  getAdminIndicators(@Query() query: HistoryQueryDto) {
+    return this.pagoService.getAdminIndicators(query);
+  }
+
+  @Get('admin/conciliacion')
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
+  getReconciliation() {
+    return this.pagoService.getReconciliation();
+  }
+
+  @Get(':id/auditoria')
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
+  getAudit(@Param('id', ParseIntPipe) id: number) {
+    return this.pagoService.getAudit(id);
+  }
+
   @Get(':id/comprobante')
   @Roles(UserRole.CLIENTE, UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
   getReceipt(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithUser) {
@@ -64,8 +83,12 @@ export class PagoController {
 
   @Post()
   @Roles(UserRole.CLIENTE)
-  create(@Body() dto: CreatePagoDto, @Req() req: RequestWithUser) {
-    return this.pagoService.create(dto, req.user!.id);
+  create(
+    @Body() dto: CreatePagoDto,
+    @Req() req: RequestWithUser,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.pagoService.create(dto, req.user!.id, idempotencyKey, req.ip);
   }
 
   @Get()
