@@ -12,6 +12,11 @@ import { UpdateCanchaDto } from './dto/update-cancha.dto';
 import { UpdateEstadoCanchaDto } from './dto/update-estado-cancha.dto';
 import { FiltroCanchaDto } from './dto/filtro-cancha.dto';
 import { Disponibilidad } from '../disponibilidad/disponibilidad.entity';
+import {
+  URL_IMAGENES,
+  borrarArchivo,
+  borrarImagen,
+} from './cancha-imagen.util';
 
 export type CanchaCatalogoPublico = {
   cod_cancha: number;
@@ -21,6 +26,7 @@ export type CanchaCatalogoPublico = {
   precio_hora: number;
   cubierta: string | null;
   estado: EstadoCancha;
+  imagen_url: string | null;
 };
 
 @Injectable()
@@ -89,6 +95,7 @@ export class CanchaService {
         precioHora: true,
         cubierta: true,
         estado: true,
+        imagenUrl: true,
       },
       order: { nombreCancha: 'ASC' },
     });
@@ -101,6 +108,7 @@ export class CanchaService {
       precio_hora: Number.isFinite(Number(cancha.precioHora)) ? Number(cancha.precioHora) : 0,
       cubierta: cancha.cubierta ?? null,
       estado: cancha.estado,
+      imagen_url: cancha.imagenUrl ?? null,
     }));
   }
 
@@ -172,8 +180,45 @@ export class CanchaService {
     return false;
   }
 
+  // Foto de la cancha: guarda el archivo recibido y actualiza imagen_url
+  async setImagen(
+    codCancha: number,
+    archivo?: Express.Multer.File,
+  ): Promise<Cancha> {
+    if (!archivo) {
+      throw new BadRequestException('Debes enviar una imagen en el campo "imagen"');
+    }
+
+    let cancha: Cancha;
+    try {
+      cancha = await this.findOne(codCancha);
+    } catch (error) {
+      borrarArchivo(archivo.filename); // la cancha no existe: no dejar el archivo huérfano
+      throw error;
+    }
+
+    const anterior = cancha.imagenUrl;
+    cancha.imagenUrl = `${URL_IMAGENES}/${archivo.filename}`;
+    const guardada = await this.canchaRepo.save(cancha);
+
+    borrarImagen(anterior); // elimina la foto anterior para no acumular archivos
+    return guardada;
+  }
+
+  // Quita la foto de la cancha (vuelve a mostrarse la imagen genérica del deporte)
+  async removeImagen(codCancha: number): Promise<Cancha> {
+    const cancha = await this.findOne(codCancha);
+    const anterior = cancha.imagenUrl;
+    cancha.imagenUrl = null;
+    const guardada = await this.canchaRepo.save(cancha);
+    borrarImagen(anterior);
+    return guardada;
+  }
+
   async remove(codCancha: number): Promise<void> {
     const cancha = await this.findOne(codCancha);
+    const imagen = cancha.imagenUrl;
     await this.canchaRepo.remove(cancha);
+    borrarImagen(imagen);
   }
 }

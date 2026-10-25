@@ -10,8 +10,12 @@ import {
   ParseIntPipe,
   UseGuards,
   Inject,
+  UseInterceptors,
+  UploadedFile,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { CanchaService } from './cancha.service';
+import { opcionesSubidaImagen } from './cancha-imagen.util';
 import { CreateCanchaDto } from './dto/create-cancha.dto';
 import { UpdateCanchaDto } from './dto/update-cancha.dto';
 import { UpdateEstadoCanchaDto } from './dto/update-estado-cancha.dto';
@@ -70,6 +74,24 @@ export class CanchaController {
     @Body() dto: UpdateEstadoCanchaDto,
   ) {
     return this.canchaService.updateEstado(id, dto);
+  }
+
+  // Foto de la cancha: POST /canchas/:id/imagen  (multipart/form-data, campo "imagen")
+  @Post(':id/imagen')
+  @Roles(UserRole.ADMINISTRADOR)
+  @UseInterceptors(FileInterceptor('imagen', opcionesSubidaImagen))
+  subirImagen(
+    @Param('id', ParseIntPipe) id: number,
+    @UploadedFile() archivo: Express.Multer.File,
+  ) {
+    return this.canchaService.setImagen(id, archivo);
+  }
+
+  // DELETE /canchas/:id/imagen  -> quita la foto
+  @Delete(':id/imagen')
+  @Roles(UserRole.ADMINISTRADOR)
+  quitarImagen(@Param('id', ParseIntPipe) id: number) {
+    return this.canchaService.removeImagen(id);
   }
 
   @Delete(':id')

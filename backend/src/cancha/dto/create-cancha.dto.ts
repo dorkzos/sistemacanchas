@@ -39,4 +39,9 @@ export class CreateCanchaDto {
     message: 'estado debe ser Disponible, Mantenimiento o Inactiva',
   })
   estado?: string;
+
+  // Imagen de la cancha (data URL en base64 o URL externa)
+  @IsOptional()
+  @IsString()
+  imagenUrl?: string | null;
 }
