@@ -16,6 +16,8 @@ type Usuario = {
   celular?: string;
   rol?: Rol;
   estado?: string;
+  /** Fecha/hora en que el usuario fue eliminado (soft delete). */
+  deleted_at?: string | null;
 };
 type FormularioUsuario = {
   nombres: string;
@@ -74,12 +76,17 @@ export default function UsuariosPage() {
   const [mensaje, setMensaje] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormularioUsuario>(formularioVacio);
+  const [mostrarEliminados, setMostrarEliminados] = useState(false);
 
   async function cargar() {
     try {
       setLoading(true);
       setError("");
-      setUsuarios(await UsuariosService.listar<Usuario>());
+      setUsuarios(
+      mostrarEliminados
+        ? await UsuariosService.listarEliminados<Usuario>()
+        : await UsuariosService.listar<Usuario>(),
+    );
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "No se pudo cargar la gestión de usuarios.");
     } finally {
@@ -195,6 +202,21 @@ export default function UsuariosPage() {
     }
   }
 
+  /** RF07: restaura (recupera) un usuario eliminado lógicamente. */
+  async function recuperar(usuario: Usuario) {
+    const nombre = [usuario.nombres, usuario.apellido_paterno].filter(Boolean).join(" ");
+    if (!window.confirm("¿Recuperar la cuenta de " + (nombre || usuario.correo || "este usuario") + "? Se restaurarán todas sus actividades.")) return;
+    setError("");
+    setMensaje("");
+    try {
+      await UsuariosService.recuperar(usuario.id);
+      setMensaje("Usuario recuperado correctamente.");
+      await cargar();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo recuperar el usuario.");
+    }
+  }
+
   return (
     <main style={{ minHeight: "100vh", background: "#f3faf5", color: "#173525" }}>
       <header style={{ background: "#198754", color: "white", padding: "16px 32px", fontWeight: 700 }}>
@@ -204,6 +226,13 @@ export default function UsuariosPage() {
         <Link href="/portal" style={{ color: "#146c43", textDecoration: "none" }}>← Volver al portal</Link>
         <h1 style={{ margin: "18px 0 5px", color: "#173525" }}>Gestión de usuarios</h1>
         <p style={{ marginTop: 0, color: "#64748b" }}>Administra cuentas, roles y estados. Las cuentas eliminadas se conservan en la base de datos.</p>
+        <button
+          type="button"
+          onClick={() => { setMostrarEliminados((v) => !v); setMensaje(""); void cargar(); }}
+          style={{ marginTop: 10, ...buttonStyle, background: mostrarEliminados ? "#e0f2fe" : "#f1f5f9", color: mostrarEliminados ? "#075985" : "#334155" }}
+        >
+          {mostrarEliminados ? "Ver activos" : "Ver eliminados"}
+        </button>
 
         {error && <div role="alert" style={{ margin: "16px 0", padding: 12, border: "1px solid #fecaca", borderRadius: 8, background: "#fff1f2", color: "#9f1239" }}>{error}</div>}
         {mensaje && <div role="status" style={{ margin: "16px 0", padding: 12, border: "1px solid #bbf7d0", borderRadius: 8, background: "#ecfdf5", color: "#166534" }}>{mensaje}</div>}
@@ -273,13 +302,19 @@ export default function UsuariosPage() {
                     </td>
                     <td style={{ padding: "12px 14px" }}>{usuario.estado ?? "—"}</td>
                     <td style={{ padding: "12px 14px", whiteSpace: "nowrap" }}>
-                      <button type="button" onClick={() => editar(usuario)} style={{ ...buttonStyle, marginRight: 6, background: "#eaf6ee", color: "#146c43" }}>Editar</button>
-                      <button type="button" onClick={() => void cambiarEstado(usuario)} disabled={usuario.id === actorId} style={{ ...buttonStyle, marginRight: 6, background: "#f1f5f9", color: "#334155", opacity: usuario.id === actorId ? 0.5 : 1 }}>{usuario.estado === "Bloqueado" ? "Activar" : "Bloquear"}</button>
-                      {usuario.id !== actorId && <button type="button" onClick={() => void eliminar(usuario)} style={{ ...buttonStyle, background: "#fff1f2", color: "#9f1239" }}>Eliminar</button>}
+                      {usuario.deleted_at ? (
+                        <button type="button" onClick={() => void recuperar(usuario)} style={{ ...buttonStyle, marginRight: 6, background: "#dcfce8", color: "#166534" }}>Recuperar</button>
+                      ) : (
+                        <>
+                          <button type="button" onClick={() => editar(usuario)} style={{ ...buttonStyle, marginRight: 6, background: "#eaf6ee", color: "#146c43" }}>Editar</button>
+                          <button type="button" onClick={() => void cambiarEstado(usuario)} disabled={usuario.id === actorId} style={{ ...buttonStyle, marginRight: 6, background: "#f1f5f9", color: "#334155", opacity: usuario.id === actorId ? 0.5 : 1 }}>{usuario.estado === "Bloqueado" ? "Activar" : "Bloquear"}</button>
+                          {usuario.id !== actorId && <button type="button" onClick={() => void eliminar(usuario)} style={{ ...buttonStyle, background: "#fff1f2", color: "#9f1239" }}>Eliminar</button>}
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}
-                {usuarios.length === 0 && <tr><td colSpan={5} style={{ padding: 28, textAlign: "center", color: "#64748b" }}>No hay usuarios activos para mostrar.</td></tr>}
+                {usuarios.length === 0 && <tr><td colSpan={5} style={{ padding: 28, textAlign: "center", color: "#64748b" }}>{mostrarEliminados ? "No hay usuarios eliminados para mostrar." : "No hay usuarios activos para mostrar."}</td></tr>}
               </tbody>
             </table>
           </div>

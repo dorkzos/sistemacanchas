@@ -39,6 +39,7 @@ describe('UsersService', () => {
       ),
       remove: jest.fn(),
       softRemove: jest.fn(),
+      restore: jest.fn(),
     };
     verificationService = { send: jest.fn().mockResolvedValue(true) };
 
@@ -144,6 +145,34 @@ describe('UsersService', () => {
 
     expect(repositorio.softRemove).toHaveBeenCalledWith(usuario);
     expect(repositorio.remove).not.toHaveBeenCalled();
+  });
+
+  it('RF07: recupera un usuario eliminado restaurando su deleted_at', async () => {
+    const usuarioEliminado = {
+      id: 'uuid-2',
+      correo: 'cliente@example.com',
+      deleted_at: new Date(),
+    } as User;
+    repositorio.findOne.mockResolvedValue(usuarioEliminado);
+    repositorio.restore.mockResolvedValue({ affected: 1 });
+
+    await service.restore('uuid-2');
+
+    expect(repositorio.restore).toHaveBeenCalledWith('uuid-2');
+  });
+
+  it('RF07: no recupera un usuario que no está eliminado', async () => {
+    const usuarioActivo = {
+      id: 'uuid-3',
+      correo: 'activo@example.com',
+      deleted_at: null,
+    } as User;
+    repositorio.findOne.mockResolvedValue(usuarioActivo);
+
+    await expect(service.restore('uuid-3')).rejects.toThrow(
+      'Usuario no encontrado o la cuenta no está eliminada',
+    );
+    expect(repositorio.restore).not.toHaveBeenCalled();
   });
 
   it('RF06: cambiar el correo invalida su verificación anterior', async () => {

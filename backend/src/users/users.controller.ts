@@ -55,6 +55,13 @@ export class UsersController {
     return this.usersService.getDirectory(search);
   }
 
+  /** RF07: listar usuarios eliminados lógicamente (con `deleted_at`). */
+  @Get('eliminados')
+  @Roles(UserRole.ADMINISTRADOR)
+  findDeleted() {
+    return this.usersService.findDeleted();
+  }
+
   @Get(':id')
   @Roles(UserRole.ADMINISTRADOR)
   findOne(@Param('id', ParseUUIDPipe) id: string) {
@@ -106,6 +113,13 @@ export class UsersController {
       estado as UserEstado,
       req.user?.id,
     );
+  }
+
+  /** RF07: recuperar un usuario eliminado (solo Administrador). */
+  @Patch(':id/restore')
+  @Roles(UserRole.ADMINISTRADOR)
+  restore(@Param('id', ParseUUIDPipe) id: string) {
+    return this.usersService.restore(id);
   }
 
   /** RF07: eliminar usuario (exclusivo del Administrador). */
