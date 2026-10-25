@@ -66,7 +66,6 @@ type CanchaForm = {
   precio_hora: string | number;
   cubierta?: string;
   estado: string;
-  imagen_url?: string;
 };
 
 function estadoCancha(estado: string): string {
@@ -85,7 +84,6 @@ function cuerpoCancha(data: CanchaForm, incluirEstado = true) {
     tipoSuelo: data.superficie,
     precioHora: Number(data.precio_hora),
     cubierta: data.cubierta ?? 'NO',
-    ...(data.imagen_url !== undefined ? { imagenUrl: data.imagen_url || null } : {}),
     ...(incluirEstado ? { estado: estadoCancha(data.estado) } : {}),
   };
 }
@@ -171,17 +169,29 @@ export const CanchasService = {
     const data = await solicitar<unknown>(`${API_URL}/canchas/disponibles`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudieron cargar las canchas disponibles');
     return objectRows(data).map(adaptarCancha) as T[];
   },
-  async create(data: CanchaForm) {
-    return solicitar(`${API_URL}/canchas`, tokenRequestOptions({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoCancha(data)) }), 'No se pudo crear la cancha');
+  async create(data: CanchaForm): Promise<CanchaApi> {
+    const result = await solicitar<ApiRecord>(`${API_URL}/canchas`, tokenRequestOptions({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoCancha(data)) }), 'No se pudo crear la cancha');
+    return adaptarCancha(result);
   },
-  async update(id: number, data: CanchaForm) {
-    return solicitar(`${API_URL}/canchas/${id}`, tokenRequestOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoCancha(data, false)) }), 'No se pudo actualizar los datos de la cancha');
+  async update(id: number, data: CanchaForm): Promise<CanchaApi> {
+    const result = await solicitar<ApiRecord>(`${API_URL}/canchas/${id}`, tokenRequestOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpoCancha(data, false)) }), 'No se pudo actualizar los datos de la cancha');
+    return adaptarCancha(result);
   },
   async updateEstado(id: number, estado: string) {
     return solicitar(`${API_URL}/canchas/${id}/estado`, tokenRequestOptions({ method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ estado: estadoCancha(estado) }) }), 'No se pudo actualizar el estado de la cancha');
   },
   async delete(id: number) {
     return solicitar(`${API_URL}/canchas/${id}`, tokenRequestOptions({ method: 'DELETE' }), 'No se pudo eliminar la cancha');
+  },
+  async subirImagen(id: number, archivo: File): Promise<CanchaApi> {
+    const formData = new FormData();
+    formData.append('imagen', archivo);
+    const result = await solicitar<ApiRecord>(`${API_URL}/canchas/${id}/imagen`, tokenRequestOptions({ method: 'POST', body: formData }), 'No se pudo subir la imagen de la cancha');
+    return adaptarCancha(result);
+  },
+  async quitarImagen(id: number): Promise<CanchaApi> {
+    const result = await solicitar<ApiRecord>(`${API_URL}/canchas/${id}/imagen`, tokenRequestOptions({ method: 'DELETE' }), 'No se pudo quitar la imagen de la cancha');
+    return adaptarCancha(result);
   },
 };
 

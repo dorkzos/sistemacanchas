@@ -40,8 +40,4 @@ export class CreateCanchaDto {
   })
   estado?: string;
 
-  // Imagen de la cancha (data URL en base64 o URL externa)
-  @IsOptional()
-  @IsString()
-  imagenUrl?: string | null;
 }

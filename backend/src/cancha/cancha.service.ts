@@ -12,11 +12,7 @@ import { UpdateCanchaDto } from './dto/update-cancha.dto';
 import { UpdateEstadoCanchaDto } from './dto/update-estado-cancha.dto';
 import { FiltroCanchaDto } from './dto/filtro-cancha.dto';
 import { Disponibilidad } from '../disponibilidad/disponibilidad.entity';
-import {
-  URL_IMAGENES,
-  borrarArchivo,
-  borrarImagen,
-} from './cancha-imagen.util';
+import { CanchaImagenStorageService } from './cancha-imagen-storage.service';
 
 export type CanchaCatalogoPublico = {
   cod_cancha: number;
@@ -36,6 +32,7 @@ export class CanchaService {
     private readonly canchaRepo: Repository<Cancha>,
     @InjectRepository(Disponibilidad)
     private readonly disponibilidadRepo: Repository<Disponibilidad>,
+    private readonly imagenStorage: CanchaImagenStorageService,
   ) {}
 
   // R-1: Registro de canchas
@@ -189,19 +186,21 @@ export class CanchaService {
       throw new BadRequestException('Debes enviar una imagen en el campo "imagen"');
     }
 
-    let cancha: Cancha;
+    const cancha = await this.findOne(codCancha);
+
+    const anterior = cancha.imagenUrl;
+    const nuevaUrl = await this.imagenStorage.subir(codCancha, archivo);
+    cancha.imagenUrl = nuevaUrl;
+
+    let guardada: Cancha;
     try {
-      cancha = await this.findOne(codCancha);
+      guardada = await this.canchaRepo.save(cancha);
     } catch (error) {
-      borrarArchivo(archivo.filename); // la cancha no existe: no dejar el archivo huérfano
+      await this.imagenStorage.borrarPorUrl(nuevaUrl);
       throw error;
     }
 
-    const anterior = cancha.imagenUrl;
-    cancha.imagenUrl = `${URL_IMAGENES}/${archivo.filename}`;
-    const guardada = await this.canchaRepo.save(cancha);
-
-    borrarImagen(anterior); // elimina la foto anterior para no acumular archivos
+    await this.imagenStorage.borrarPorUrl(anterior);
     return guardada;
   }
 
@@ -211,7 +210,7 @@ export class CanchaService {
     const anterior = cancha.imagenUrl;
     cancha.imagenUrl = null;
     const guardada = await this.canchaRepo.save(cancha);
-    borrarImagen(anterior);
+    await this.imagenStorage.borrarPorUrl(anterior);
     return guardada;
   }
 
@@ -219,6 +218,6 @@ export class CanchaService {
     const cancha = await this.findOne(codCancha);
     const imagen = cancha.imagenUrl;
     await this.canchaRepo.remove(cancha);
-    borrarImagen(imagen);
+    await this.imagenStorage.borrarPorUrl(imagen);
   }
 }
