@@ -33,11 +33,10 @@ import { redondear2 } from '../reserva/reserva.utils';
 import { User } from '../users/entities/user.entity';
 import { NotificacionService } from '../notificacion/notificacion.service';
 import {
-  borrarComprobante,
-  resolverComprobante,
   validarFirmaComprobante,
   type ArchivoComprobante,
 } from './comprobante-upload.util';
+import { ComprobanteStorageService } from './comprobante-storage.service';
 import { Comprobante } from './entities/comprobante.entity';
 import { Pago } from './entities/pago.entity';
 import { PagoAuditoria } from './entities/pago-auditoria.entity';
@@ -85,6 +84,7 @@ export class PagoService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(PAYMENT_GATEWAY) private readonly paymentGateway: PaymentGateway,
     private readonly notificaciones: NotificacionService,
+    private readonly comprobanteStorage: ComprobanteStorageService,
   ) {}
 
   getMethods(): PagoMetodo[] {
@@ -330,6 +330,7 @@ export class PagoService {
 
     let confirmado = false;
     let vencioEnTransaccion = false;
+    let archivoGuardado: string | null = null;
     try {
       validarFirmaComprobante(archivo);
 
@@ -361,6 +362,11 @@ export class PagoService {
           'El plazo para pagar la reserva venció y fue cancelada.',
         );
       }
+
+      archivoGuardado = await this.comprobanteStorage.guardar(
+        idReserva,
+        archivo,
+      );
 
       const pago = await this.dataSource.transaction(async (manager) => {
         const bloqueada = await manager.findOne(Reserva, {
@@ -425,7 +431,7 @@ export class PagoService {
             monto,
             metodo: PagoMetodo.TRANSFERENCIA,
             referenciaPago: referencia?.trim() || null,
-            comprobanteArchivo: archivo.filename,
+            comprobanteArchivo: archivoGuardado,
             observacion: null,
             estado: PagoEstado.PENDIENTE,
           }),
@@ -438,7 +444,6 @@ export class PagoService {
       });
 
       confirmado = true;
-      archivo.comprobanteConfirmado = true;
       await this.notificar(
         usuario.id,
         'PAGO_EN_REVISION',
@@ -457,7 +462,9 @@ export class PagoService {
       }
       throw error;
     } finally {
-      if (!confirmado) borrarComprobante(archivo.filename);
+      if (!confirmado && archivoGuardado) {
+        await this.comprobanteStorage.borrar(archivoGuardado);
+      }
     }
   }
 
@@ -493,7 +500,7 @@ export class PagoService {
         'Este pago no tiene un comprobante subido por el cliente.',
       );
     }
-    if (!resolverComprobante(base.comprobanteArchivo)) {
+    if (!(await this.comprobanteStorage.existe(base.comprobanteArchivo))) {
       throw new NotFoundException(
         'El archivo del comprobante ya no está disponible.',
       );
@@ -592,7 +599,9 @@ export class PagoService {
         'Este pago no tiene un comprobante subido.',
       );
     }
-    const archivo = resolverComprobante(pago.comprobanteArchivo);
+    const archivo = await this.comprobanteStorage.leer(
+      pago.comprobanteArchivo,
+    );
     if (!archivo) {
       throw new NotFoundException(
         'El archivo del comprobante ya no está disponible.',

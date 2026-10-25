@@ -12,6 +12,10 @@ import {
   ReservasService,
 } from "@/services/api";
 import { construirOpcionesHorario, etiquetaDuracion } from "./horarios";
+import {
+  prepararComprobante,
+  TAMANO_MAX_COMPROBANTE_MB,
+} from "./comprobante";
 
 const ESTADOS_RESERVA = ["PENDIENTE_PAGO", "PENDIENTE", "ACEPTADO", "RECHAZADO", "CANCELADO"];
 
@@ -285,9 +289,10 @@ export default function ReservasPage() {
       setSubiendo(true);
       setError("");
       setMensaje("");
+      const archivo = await prepararComprobante(archivoComprobante);
       await ReservasService.subirComprobante(
         reservaComprobante.id,
-        archivoComprobante,
+        archivo,
         referenciaComprobante,
       );
       setMensaje("Comprobante recibido. La reserva quedó en verificación y el equipo revisará el pago.");
@@ -401,7 +406,7 @@ export default function ReservasPage() {
           <form onSubmit={subirComprobante} style={{ ...tarjeta, padding: 20, margin: "20px 0", borderColor: "#fed7aa", background: "#fffbf5" }}>
             <h2 style={{ margin: "0 0 6px", color: "#9a3412", fontSize: 18 }}>Subir comprobante de pago</h2>
             <p style={{ margin: "0 0 14px", color: "#7c2d12", fontSize: 14 }}>
-              Reserva <strong>{reservaComprobante.codigo}</strong> · {formatoBs(reservaComprobante.total)}. Formatos permitidos: JPG, PNG, WebP o PDF (máximo 5 MB).
+              Reserva <strong>{reservaComprobante.codigo}</strong> · {formatoBs(reservaComprobante.total)}. Formatos permitidos: JPG, PNG, WebP o PDF (máximo {TAMANO_MAX_COMPROBANTE_MB} MB; las imágenes grandes se optimizan automáticamente).
             </p>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14, alignItems: "end" }}>
               <label style={{ color: "#365b47", fontSize: 13 }}>

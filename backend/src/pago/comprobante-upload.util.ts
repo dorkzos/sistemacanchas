@@ -1,29 +1,30 @@
 import { BadRequestException } from '@nestjs/common';
-import { randomUUID } from 'crypto';
-import { readFileSync, unlinkSync, existsSync, mkdirSync } from 'fs';
-import { diskStorage } from 'multer';
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'fs';
+import { memoryStorage } from 'multer';
 import { basename, extname, join, resolve, sep } from 'path';
 
-export type ArchivoComprobante = Express.Multer.File & {
-  /** El servicio lo marca solo después de confirmar la transacción. */
-  comprobanteConfirmado?: boolean;
-};
+export type ArchivoComprobante = Express.Multer.File;
 
 const carpetaConfigurada =
   process.env.UPLOAD_DIR_COMPROBANTES || process.env.UPLOAD_DIR;
 
-/** Carpeta física de comprobantes subidos por los clientes. */
+/** Carpeta física de comprobantes para desarrollo local. */
 export const DIR_COMPROBANTES = resolve(
   carpetaConfigurada || join(process.cwd(), 'uploads', 'comprobantes'),
 );
 
+/**
+ * Vercel limita el cuerpo de una función a 4,5 MB. Se deja margen para el
+ * formulario multipart y se impone un máximo de 4 MB aunque la variable de
+ * entorno configure un valor mayor.
+ */
+const MAX_PERMITIDO_MB = 4;
 const megasConfigurados = Number(process.env.MAX_UPLOAD_MB);
-export const TAMANO_MAX_COMPROBANTE =
-  (Number.isFinite(megasConfigurados) && megasConfigurados > 0
-    ? megasConfigurados
-    : 5) *
-  1024 *
-  1024;
+const megas =
+  Number.isFinite(megasConfigurados) && megasConfigurados > 0
+    ? Math.min(megasConfigurados, MAX_PERMITIDO_MB)
+    : MAX_PERMITIDO_MB;
+export const TAMANO_MAX_COMPROBANTE = megas * 1024 * 1024;
 
 const EXTENSIONES_PERMITIDAS: Record<string, string[]> = {
   'image/jpeg': ['.jpg', '.jpeg'],
@@ -42,24 +43,9 @@ export const MIME_POR_EXTENSION: Record<string, string> = {
 };
 
 export const opcionesComprobante = {
-  storage: diskStorage({
-    destination: (
-      _req: unknown,
-      _file: unknown,
-      callback: (error: Error | null, destino: string) => void,
-    ) => {
-      mkdirSync(DIR_COMPROBANTES, { recursive: true });
-      callback(null, DIR_COMPROBANTES);
-    },
-    filename: (
-      _req: unknown,
-      file: { mimetype: string; originalname: string },
-      callback: (error: Error | null, nombre: string) => void,
-    ) => {
-      const extension = extname(file.originalname ?? '').toLowerCase();
-      callback(null, `${randomUUID()}${extension}`);
-    },
-  }),
+  // Memoria: el almacenamiento definitivo lo decide ComprobanteStorageService.
+  // Nunca se escribe en el sistema de archivos de una función serverless.
+  storage: memoryStorage(),
   limits: { fileSize: TAMANO_MAX_COMPROBANTE, files: 1 },
   fileFilter: (
     _req: unknown,
@@ -87,13 +73,7 @@ export const opcionesComprobante = {
   },
 };
 
-function firmaValida(ruta: string, extension: string): boolean {
-  let contenido: Buffer;
-  try {
-    contenido = readFileSync(ruta).subarray(0, 12);
-  } catch {
-    return false;
-  }
+function firmaValida(contenido: Buffer, extension: string): boolean {
   if (extension === '.pdf') {
     return contenido.subarray(0, 5).toString('ascii') === '%PDF-';
   }
@@ -126,20 +106,29 @@ function firmaValida(ruta: string, extension: string): boolean {
 }
 
 /**
- * Verifica que el contenido coincida con la extensión declarada. Si no,
- * elimina el archivo para no dejar basura en disco.
+ * Verifica que el contenido coincida con la extensión declarada. El archivo
+ * vive únicamente en memoria hasta que el servicio confirma la transacción.
  */
-export function validarFirmaComprobante(archivo: Express.Multer.File): void {
-  const extension = archivo.filename.slice(
-    archivo.filename.lastIndexOf('.'),
-  ).toLowerCase();
-  const ruta = join(DIR_COMPROBANTES, basename(archivo.filename));
-  if (!firmaValida(ruta, extension)) {
-    borrarComprobante(archivo.filename);
+export function validarFirmaComprobante(archivo: ArchivoComprobante): void {
+  const extension = extname(archivo.originalname ?? '').toLowerCase();
+  const contenido = archivo.buffer;
+  if (!contenido || !firmaValida(contenido, extension)) {
     throw new BadRequestException(
       'El archivo no parece ser una imagen o PDF válido.',
     );
   }
+}
+
+export function guardarComprobanteLocal(
+  nombre: string,
+  contenido: Buffer,
+): void {
+  const seguro = basename(nombre);
+  if (seguro !== nombre) {
+    throw new Error('Nombre de comprobante no válido.');
+  }
+  mkdirSync(DIR_COMPROBANTES, { recursive: true });
+  writeFileSync(join(DIR_COMPROBANTES, seguro), contenido, { mode: 0o600 });
 }
 
 export function borrarComprobante(nombre: string | null | undefined): void {
@@ -174,4 +163,20 @@ export function resolverComprobante(nombre: string): {
     mime: MIME_POR_EXTENSION[extension] ?? 'application/octet-stream',
     nombre,
   };
+}
+
+export function leerComprobanteLocal(
+  nombre: string,
+): { buffer: Buffer; mime: string; nombre: string } | null {
+  const archivo = resolverComprobante(nombre);
+  if (!archivo) return null;
+  try {
+    return {
+      buffer: readFileSync(archivo.ruta),
+      mime: archivo.mime,
+      nombre: archivo.nombre,
+    };
+  } catch {
+    return null;
+  }
 }

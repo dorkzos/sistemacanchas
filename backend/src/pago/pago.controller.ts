@@ -23,7 +23,6 @@ import {
   opcionesComprobante,
   type ArchivoComprobante,
 } from './comprobante-upload.util';
-import { LimpiarComprobanteInterceptor } from './comprobante-upload.interceptor';
 import { CreatePagoDto } from './dto/create-pago.dto';
 import { HistoryQueryDto } from './dto/history-query.dto';
 import { SubirComprobanteDto } from './dto/subir-comprobante.dto';
@@ -123,7 +122,8 @@ export class PagoController {
     );
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.sendFile(archivo.ruta);
+    response.setHeader('Content-Length', String(archivo.buffer.length));
+    response.send(archivo.buffer);
   }
 
   @Get(':id/comprobante')
@@ -192,10 +192,7 @@ export class ReservaComprobanteController {
 
   @Post(':id/comprobante')
   @Roles(UserRole.CLIENTE)
-  @UseInterceptors(
-    FileInterceptor('comprobante', opcionesComprobante),
-    LimpiarComprobanteInterceptor,
-  )
+  @UseInterceptors(FileInterceptor('comprobante', opcionesComprobante))
   subir(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SubirComprobanteDto,

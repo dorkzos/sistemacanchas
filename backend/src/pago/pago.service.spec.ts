@@ -1,16 +1,11 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { getDataSourceToken, getRepositoryToken } from '@nestjs/typeorm';
-import { mkdirSync, writeFileSync } from 'fs';
-import { join } from 'path';
 import { ConstanciaReserva } from '../reserva/entities/constancia-reserva.entity';
 import { EstadoReserva } from '../reserva/reserva.constants';
 import { NotificacionService } from '../notificacion/notificacion.service';
 import { Reserva } from '../reserva/entities/reserva.entity';
-import {
-  DIR_COMPROBANTES,
-  borrarComprobante,
-} from './comprobante-upload.util';
+import { ComprobanteStorageService } from './comprobante-storage.service';
 import { Comprobante } from './entities/comprobante.entity';
 import { Pago } from './entities/pago.entity';
 import { PagoAuditoria } from './entities/pago-auditoria.entity';
@@ -21,7 +16,6 @@ import { PagoService } from './pago.service';
 const usuarioId = '11111111-1111-4111-8111-111111111111';
 const revisorId = '22222222-2222-4222-8222-222222222222';
 const FECHA_FUTURA = '2099-12-31';
-const archivosDePrueba = new Set<string>();
 
 function repositorio() {
   return {
@@ -195,6 +189,12 @@ describe('PagoService', () => {
   let reservas: ReturnType<typeof repositorio>;
   let gateway: { processPayment: jest.Mock };
   let notificaciones: { create: jest.Mock };
+  let comprobanteStorage: {
+    guardar: jest.Mock;
+    leer: jest.Mock;
+    existe: jest.Mock;
+    borrar: jest.Mock;
+  };
   let manager: ReturnType<typeof crearManager>['manager'];
   let dataSource: { transaction: jest.Mock };
 
@@ -207,6 +207,12 @@ describe('PagoService', () => {
     reservas = repositorio();
     gateway = { processPayment: jest.fn() };
     notificaciones = { create: jest.fn().mockResolvedValue({}) };
+    comprobanteStorage = {
+      guardar: jest.fn().mockResolvedValue('db:42.jpg'),
+      leer: jest.fn().mockResolvedValue(null),
+      existe: jest.fn().mockResolvedValue(true),
+      borrar: jest.fn().mockResolvedValue(undefined),
+    };
     manager = crearManager().manager;
     dataSource = {
       transaction: jest.fn(async (callback: (valor: unknown) => Promise<unknown>) =>
@@ -223,6 +229,7 @@ describe('PagoService', () => {
         { provide: getDataSourceToken(), useValue: dataSource },
         { provide: PAYMENT_GATEWAY, useValue: gateway },
         { provide: NotificacionService, useValue: notificaciones },
+        { provide: ComprobanteStorageService, useValue: comprobanteStorage },
       ],
     }).compile();
 
@@ -231,13 +238,6 @@ describe('PagoService', () => {
     reservas.findOne.mockResolvedValue(reservaDePrueba());
     pagos.exists.mockResolvedValue(false);
     pagos.findOne.mockResolvedValue(null);
-  });
-
-  afterEach(() => {
-    for (const nombre of archivosDePrueba) {
-      borrarComprobante(nombre);
-    }
-    archivosDePrueba.clear();
   });
 
   it('lista los tres métodos de pago disponibles', () => {
@@ -514,12 +514,13 @@ describe('PagoService', () => {
       '  REF-123  ',
     );
 
+    expect(comprobanteStorage.guardar).toHaveBeenCalledWith(1, archivo);
     expect(transaccion.manager.create).toHaveBeenCalledWith(
       Pago,
       expect.objectContaining({
         monto: 155,
         referenciaPago: 'REF-123',
-        comprobanteArchivo: archivo.filename,
+        comprobanteArchivo: 'db:42.jpg',
         estado: PagoEstado.PENDIENTE,
       }),
     );
@@ -542,14 +543,7 @@ describe('PagoService', () => {
 
   it('aprueba manualmente, registra al verificador y genera la constancia inmutable', async () => {
     const completa = reservaDePrueba(EstadoReserva.PENDIENTE);
-    mkdirSync(DIR_COMPROBANTES, { recursive: true });
-    const nombreArchivo = 'verificacion-test.jpg';
-    const ruta = join(DIR_COMPROBANTES, nombreArchivo);
-    writeFileSync(
-      ruta,
-      Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46]),
-    );
-    archivosDePrueba.add(nombreArchivo);
+    const nombreArchivo = 'db:42.jpg';
 
     const pago = pagoDePrueba({
       estado: PagoEstado.PENDIENTE,
@@ -573,6 +567,7 @@ describe('PagoService', () => {
       { id: revisorId, rol: 'ADMINISTRADOR' },
     );
 
+    expect(comprobanteStorage.existe).toHaveBeenCalledWith(nombreArchivo);
     expect(transaccion.manager.save).toHaveBeenCalledWith(
       expect.objectContaining({
         estado: PagoEstado.APROBADO,
@@ -613,22 +608,75 @@ describe('PagoService', () => {
 
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });
+
+  it('no guarda un comprobante con contenido inválido', async () => {
+    const completa = reservaDePrueba();
+    reservas.findOne.mockResolvedValue(completa);
+    const archivo = crearArchivoDePrueba('invalido.png', 'png');
+    archivo.buffer = Buffer.from('no-es-una-imagen');
+
+    await expect(
+      service.subirComprobante(
+        1,
+        { id: usuarioId, rol: 'CLIENTE' },
+        archivo,
+      ),
+    ).rejects.toThrow('no parece ser una imagen o PDF válido');
+
+    expect(comprobanteStorage.guardar).not.toHaveBeenCalled();
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
+  it('borra el archivo almacenado si la transacción falla', async () => {
+    reservas.findOne.mockResolvedValue(reservaDePrueba());
+    dataSource.transaction.mockRejectedValueOnce(new Error('fallo de base'));
+
+    await expect(
+      service.subirComprobante(
+        1,
+        { id: usuarioId, rol: 'CLIENTE' },
+        crearArchivoDePrueba('reintento.jpg', 'jpg'),
+      ),
+    ).rejects.toThrow('fallo de base');
+
+    expect(comprobanteStorage.borrar).toHaveBeenCalledWith('db:42.jpg');
+  });
+
+  it('entrega el comprobante autorizado como contenido binario', async () => {
+    const contenido = Buffer.from([0x25, 0x50, 0x44, 0x46, 0x2d]);
+    comprobanteStorage.leer.mockResolvedValue({
+      buffer: contenido,
+      mime: 'application/pdf',
+      nombre: 'comprobante-42.pdf',
+    });
+    pagos.findOne.mockResolvedValue({
+      ...pagoDePrueba({ comprobanteArchivo: 'db:42.pdf' }),
+      reserva: { usuario: { id: usuarioId } },
+    });
+
+    const archivo = await service.obtenerArchivoComprobante(7, {
+      id: usuarioId,
+      rol: 'CLIENTE',
+    });
+
+    expect(archivo).toEqual({
+      buffer: contenido,
+      mime: 'application/pdf',
+      nombre: 'comprobante-42.pdf',
+    });
+  });
 });
 
 function crearArchivoDePrueba(
   nombre: string,
   extension: 'jpg' | 'png' | 'pdf',
 ): Express.Multer.File {
-  mkdirSync(DIR_COMPROBANTES, { recursive: true });
-  const ruta = join(DIR_COMPROBANTES, nombre);
   const contenido =
     extension === 'jpg'
       ? Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46])
       : extension === 'png'
         ? Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
         : Buffer.from('%PDF-1.7\n');
-  writeFileSync(ruta, contenido);
-  archivosDePrueba.add(nombre);
 
   return {
     fieldname: 'comprobante',
@@ -641,9 +689,9 @@ function crearArchivoDePrueba(
           ? 'image/png'
           : 'application/pdf',
     size: contenido.length,
-    destination: DIR_COMPROBANTES,
+    destination: '',
     filename: nombre,
-    path: ruta,
+    path: '',
     buffer: contenido,
   } as Express.Multer.File;
 }

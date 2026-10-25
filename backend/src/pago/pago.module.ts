@@ -16,7 +16,7 @@ import {
   ReservaComprobanteController,
 } from './pago.controller';
 import { PagoService } from './pago.service';
-import { LimpiarComprobanteInterceptor } from './comprobante-upload.interceptor';
+import { ComprobanteStorageService } from './comprobante-storage.service';
 import { JwtAuthGuard, RolesGuard } from '../users/jwt-auth.guard';
 
 @Module({
@@ -36,7 +36,7 @@ import { JwtAuthGuard, RolesGuard } from '../users/jwt-auth.guard';
   controllers: [PagoController, ReservaComprobanteController],
   providers: [
     PagoService,
-    LimpiarComprobanteInterceptor,
+    ComprobanteStorageService,
     JwtAuthGuard,
     RolesGuard,
     MockPaymentGateway,
