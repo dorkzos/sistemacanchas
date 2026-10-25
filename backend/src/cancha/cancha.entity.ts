@@ -42,6 +42,10 @@ export class Cancha {
   })
   estado: EstadoCancha;
 
+  // Ruta pública de la foto de la cancha (se llena al subir una imagen)
+  @Column({ name: 'imagen_url', type: 'text', nullable: true })
+  imagenUrl: string | null;
+
   @OneToMany(() => Disponibilidad, (disponibilidad) => disponibilidad.cancha)
   disponibilidades: Disponibilidad[];
 

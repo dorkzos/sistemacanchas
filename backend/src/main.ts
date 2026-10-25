@@ -4,9 +4,14 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { json, urlencoded } from 'express';
 
 async function createApp() {
   const app = await NestFactory.create(AppModule);
+
+  // Permite recibir imágenes en base64 (el límite por defecto es de 100 KB)
+  app.use(json({ limit: '5mb' }));
+  app.use(urlencoded({ limit: '5mb', extended: true }));
 
   app.setGlobalPrefix('api');
   const configuredOrigins = process.env.FRONTEND_URL
@@ -20,6 +25,8 @@ async function createApp() {
             ...configuredOrigins,
             'http://localhost:3000',
             'http://127.0.0.1:3000',
+            'http://localhost:3001',
+            'http://127.0.0.1:3001',
           ]),
         ]
       : true,

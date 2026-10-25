@@ -13,12 +13,7 @@ const modulos = [
     titulo: "Horarios",
     descripcion: "Define los horarios que se pueden reservar.",
   },
-  {
-    href: "/gestion-canchas/disponibilidad",
-    icono: "📅",
-    titulo: "Disponibilidad",
-    descripcion: "Asigna horarios disponibles a cada cancha.",
-  },
+  
   {
     href: "/analitica",
     icono: "📊",
