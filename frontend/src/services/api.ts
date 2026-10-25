@@ -10,7 +10,6 @@ export type CanchaApi = {
   precio_hora: number;
   cubierta: string;
   estado: string;
-  imagen_url?: string | null;
 };
 
 export type HorarioApi = {
@@ -66,7 +65,6 @@ type CanchaForm = {
   precio_hora: string | number;
   cubierta?: string;
   estado: string;
-  imagen_url?: string;
 };
 
 function estadoCancha(estado: string): string {
@@ -85,7 +83,6 @@ function cuerpoCancha(data: CanchaForm, incluirEstado = true) {
     tipoSuelo: data.superficie,
     precioHora: Number(data.precio_hora),
     cubierta: data.cubierta ?? 'NO',
-    ...(data.imagen_url !== undefined ? { imagenUrl: data.imagen_url || null } : {}),
     ...(incluirEstado ? { estado: estadoCancha(data.estado) } : {}),
   };
 }
@@ -136,7 +133,6 @@ function adaptarCancha(item: ApiRecord): CanchaApi {
     precio_hora: Number(item.precioHora ?? item.precio_hora ?? 0),
     cubierta: String(item.cubierta ?? 'NO'),
     estado: String(item.estado ?? '').toLowerCase(),
-    imagen_url: (item.imagenUrl ?? item.imagen_url ?? null) as string | null,
   };
 }
 
@@ -274,6 +270,17 @@ export const UsuariosService = {
   },
   async eliminar(id: string) {
     return solicitar(`${API_URL}/users/${id}`, tokenRequestOptions({ method: 'DELETE' }), 'No se pudo eliminar el usuario');
+  },
+
+  /** RF07 — recupera un usuario eliminado lógicamente. */
+  async recuperar(id: string) {
+    return solicitar(`${API_URL}/users/${id}/restore`, tokenRequestOptions({ method: 'PATCH' }), 'No se pudo recuperar el usuario');
+  },
+
+  /** RF07 — lista usuarios eliminados lógicamente. */
+  async listarEliminados<T = ApiRecord>(): Promise<T[]> {
+    const data = await solicitar<unknown>(`${API_URL}/users/eliminados`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudieron cargar los usuarios eliminados');
+    return rows<T>(data);
   },
   async directorioClientes<T = ApiRecord>(search = ''): Promise<T[]> {
     const query = search.trim() ? '?search=' + encodeURIComponent(search.trim()) : '';
