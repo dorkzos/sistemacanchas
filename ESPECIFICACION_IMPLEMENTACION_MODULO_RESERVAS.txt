@@ -1,0 +1,1773 @@
+================================================================================
+ESPECIFICACION DE IMPLEMENTACION PARA UNA IA
+MODULO DE RESERVAS DE CANCHAS DEPORTIVAS
+================================================================================
+Version: 1.0
+Fecha: 2026-10-25
+Documento de destino: sistema grande existente que YA tiene un modulo de
+reservas basico, pero carece de las funciones aqui descritas.
+Fuente de verdad funcional: backend/src del proyecto "modulo-reservas"
+(NestJS 11 + TypeORM 0.3 + PostgreSQL + JWT + Multer + pdf-lib).
+
+--------------------------------------------------------------------------------
+COMO DEBES USAR ESTE DOCUMENTO (INSTRUCCIONES PARA LA IA)
+--------------------------------------------------------------------------------
+Eres un agente de implementacion. Tu tarea NO es copiar el proyecto de
+referencia, sino replicar su comportamiento dentro de otro sistema, respetando
+la arquitectura, convenciones, nombres, framework, base de datos y estilos que
+ya existan en el sistema destino.
+
+Reglas de trabajo:
+
+1. Primero investiga, despues propone, despues implementa.
+   - Inspecciona el sistema destino: framework, capas, ORM, autenticacion,
+     autorizacion, manejo de errores, validacion, migraciones, almacenamiento
+     de archivos, tests y convenciones de nombres.
+   - No escribas codigo de produccion hasta haber entregado un plan y un mapeo
+     de equivalencias (ver seccion 3).
+2. El sistema destino ya tiene un modulo de reservas. NO lo reemplaces ni lo
+   reescribas desde cero. Amplialo de forma incremental y compatible.
+3. No dupliques funcionalidad existente. Si el destino ya tiene login, roles,
+   subida de archivos, PDF, envio de correos, auditoria o paginacion, integra
+   lo nuevo con eso. Solo implementa lo que falte.
+4. No cambies el contrato publico de endpoints existentes sin autorizacion
+   explicita. Los cambios deben ser aditivos y, cuando sea necesario, detras de
+   un feature flag.
+5. No uses `synchronize=true` ni alteres tablas automaticamente en produccion.
+   Usa migraciones versionadas, reversibles y probadas.
+6. Manten el idioma y el estilo del codigo destino. Si el destino esta en
+   ingles, traduce nombres de clases/metodos; conserva la semantica de este
+   documento. Los mensajes de error pueden adaptarse al idioma/i18n del destino.
+7. Los valores, nombres de columnas y rutas de este documento son los de
+   referencia. Si el destino usa otros, crea una tabla de mapeo y usala de
+   forma consistente. No mezcles ambos esquemas.
+8. Toda decision que no puedas deducir del sistema destino debe quedar
+   registrada como supuesto o pregunta abierta. No inventes reglas de negocio.
+9. Cada fase debe terminar con pruebas ejecutadas y evidencia (comandos,
+   resultados, endpoints verificados). No declares una fase terminada solo
+   porque el codigo compila.
+10. Al finalizar, entrega el informe descrito en la seccion 23.
+
+Este documento describe el comportamiento observado en el sistema de
+referencia. Donde se indica "mejora recomendada", no forma parte de la paridad
+obligatoria; impleméntala solo si el destino lo permite y el usuario lo aprueba.
+
+================================================================================
+1. OBJETIVO
+================================================================================
+Implementar en el sistema destino, de forma integrada y segura, las siguientes
+capacidades que hoy faltan:
+
+- Registro y login de clientes con contrasena hasheada y JWT.
+- Perfil del usuario autenticado.
+- Gestion de canchas (listar, ver, crear, editar) con precio por hora y estado.
+- Gestion de horarios semanales por cancha (listar, crear, eliminar).
+- Consulta de disponibilidad por cancha y fecha.
+- Creacion de reservas por parte del cliente con validacion de fecha, hora,
+  horario de atencion, cancha activa, solapamiento y calculo del total.
+- Listado de reservas del cliente y listado global con filtros para empleados.
+- Consulta de una reserva con control de acceso por propietario o empleado.
+- Cancelacion de reserva por el cliente, transaccional.
+- Subida de comprobante de pago (imagen o PDF) por el cliente.
+- Bandeja de pagos pendientes para empleados.
+- Verificacion de pagos: aprobar o rechazar, con observacion y auditoria.
+- Generacion automatica del detalle de reserva solo cuando el pago es aprobado.
+- Consulta del detalle y descarga/visualizacion del detalle en PDF.
+- Consulta segura del comprobante de pago por propietario o empleado.
+- Serializacion consistente, validacion de entrada, manejo de errores y
+  proteccion contra accesos indebidos.
+
+Resultado esperado: paridad funcional con el sistema de referencia, adaptada a
+la arquitectura del destino, sin regresiones y con pruebas que la respalden.
+
+================================================================================
+2. SUPUESTOS Y ALCANCE
+================================================================================
+2.1 Supuestos iniciales (confirmar en la fase de descubrimiento)
+- El destino ya posee usuarios, autenticacion y algun concepto de rol.
+- El destino ya posee canchas/espacios y reservas, aunque sin las reglas aqui
+  descritas.
+- La base de datos es relacional y soporta transacciones.
+- Existe almacenamiento de archivos accesible por la aplicacion.
+- Existe un mecanismo de migraciones.
+- El frontend o los consumidores pueden adaptarse a los contratos nuevos.
+- La moneda y el formato mostrado en el PDF pueden variar; el destino debe
+  usar su configuracion regional. En la referencia se usa "Bs." y separador de
+  miles con punto.
+
+2.2 Fuera de alcance (salvo que el usuario lo pida)
+- Pasarela de pago real o cobro en linea.
+- Reembolsos y conciliacion contable.
+- Notificaciones por correo/WhatsApp/SMS.
+- Facturacion fiscal.
+- Aplicacion movil.
+- Rediseno visual del frontend.
+- Migracion historica completa de datos, salvo el backfill minimo descrito.
+
+2.3 Regla de compatibilidad
+Si el destino ya expone endpoints o campos con el mismo proposito, primero
+mapea y reutiliza. Solo crea rutas nuevas cuando no exista equivalente. Si hay
+conflicto de contrato, documenta la diferencia y pide decision antes de romper
+compatibilidad.
+
+================================================================================
+3. FASE 0 OBLIGATORIA: DESCUBRIMIENTO Y MAPEO
+================================================================================
+Antes de implementar, entrega un documento breve con:
+
+3.1 Inventario del destino
+- Framework y version.
+- Lenguaje y version.
+- ORM/base de datos y version.
+- Arquitectura por capas (controllers, services, repositories, use cases).
+- Autenticacion: proveedor, formato de token, payload, expiracion, refresh.
+- Autorizacion: roles, permisos, guards/middlewares, convencion de decoradores.
+- Validacion: libreria, DTOs, whitelist, transformacion.
+- Errores: formato de respuesta, filtros/handlers globales, codigos.
+- Migraciones: herramienta, carpeta, convencion de nombres, estrategia.
+- Archivos: almacenamiento local/S3, limites, antivirus, URLs firmadas.
+- API: prefijo, versionado, Swagger/OpenAPI, convencion de rutas.
+- Tests: framework, comandos, cobertura, fixtures.
+- Observabilidad: logs, metricas, trazas, auditoria.
+- Zona horaria y moneda del negocio.
+
+3.2 Tabla de mapeo (obligatoria)
+Crea una tabla con estas columnas y complétala:
+
+    Concepto referencia | Equivalente destino | Accion
+    --------------------+---------------------+------------------------------
+    Usuario             |                     | reutilizar / extender
+    Rol                 |                     | reutilizar / mapear
+    Cancha              |                     | reutilizar / extender
+    Horario             |                     | crear / extender
+    Reserva             |                     | reutilizar / extender
+    Pago                |                     | crear / extender
+    DetalleReserva      |                     | crear / extender
+    Auth/JWT            |                     | reutilizar
+    Roles/permisos      |                     | reutilizar
+    Subida de archivos  |                     | reutilizar / crear
+    PDF                 |                     | reutilizar / crear
+    Errores             |                     | adaptar
+    Migraciones         |                     | adaptar
+
+3.3 Preguntas que debes resolver antes de codificar
+- Cuales son los estados actuales de una reserva y como se mapean a los nuevos?
+- Existe ya un estado de pago? Donde vive: en reserva, en pago o en ambos?
+- Quien puede crear canchas y horarios hoy?
+- Como se identifica al propietario de una reserva?
+- Hay mas roles ademas de cliente/empleado? Como se traducen?
+- La base soporta `SELECT ... FOR UPDATE` y transacciones?
+- Hay restricciones de exclusión o se puede crear una?
+- Donde se guardan los archivos y como se sirven hoy?
+- Hay cola de trabajos o envio de correos reutilizable?
+- Cual es el prefijo real de la API y la base URL publica?
+- Cual es la zona horaria del negocio?
+- Hay paginacion estandar? Como se aplica?
+- Hay auditoria estandar (quien, cuando, que cambio)?
+- Como se manejan borrados: fisico, logico, restrictivo?
+- Hay feature flags o entornos de despliegue progresivo?
+
+3.4 Entregable de la fase 0
+- Plan de cambios por fase.
+- Migraciones propuestas (sin ejecutarlas aun).
+- Lista de endpoints nuevos o modificados.
+- Riesgos y decisiones pendientes.
+- Criterios de aceptacion adaptados.
+No avances a la fase 1 sin aprobacion del plan si el usuario pidio revision.
+
+================================================================================
+4. INVENTARIO FUNCIONAL (22 ENDPOINTS DE REFERENCIA)
+================================================================================
+Prefijo de referencia: /api/v1
+Autenticacion: JWT Bearer. Todo requiere token salvo registro y login.
+Roles de referencia: CLIENTE y EMPLEADO.
+
+Resumen:
+
+    METODO | RUTA                                      | ACCESO
+    -------+-------------------------------------------+---------------------
+    POST   | /auth/registro                            | publico
+    POST   | /auth/login                               | publico
+    GET    | /auth/perfil                              | autenticado
+    GET    | /canchas                                  | autenticado
+    GET    | /canchas/:id                              | autenticado
+    POST   | /canchas                                  | EMPLEADO
+    PATCH  | /canchas/:id                              | EMPLEADO
+    GET    | /canchas/:id/horarios                     | autenticado
+    POST   | /canchas/:id/horarios                     | EMPLEADO
+    DELETE | /canchas/:canchaId/horarios/:horarioId    | EMPLEADO
+    GET    | /reservas/disponibilidad                  | autenticado
+    GET    | /reservas/mis-reservas                    | CLIENTE
+    GET    | /reservas                                 | EMPLEADO
+    POST   | /reservas                                 | CLIENTE
+    GET    | /reservas/:id                             | dueno o EMPLEADO
+    PATCH  | /reservas/:id/cancelar                    | CLIENTE dueno
+    GET    | /reservas/:id/detalle                     | dueno o EMPLEADO
+    GET    | /reservas/:id/detalle/pdf                 | dueno o EMPLEADO
+    POST   | /reservas/:id/comprobante                 | CLIENTE dueno
+    GET    | /pagos/pendientes                         | EMPLEADO
+    PATCH  | /pagos/:id/verificar                      | EMPLEADO
+    GET    | /pagos/:id/comprobante                    | dueno o EMPLEADO
+
+Notas de enrutamiento:
+- Las rutas estaticas (`disponibilidad`, `mis-reservas`) deben declararse antes
+  de `/:id` para que no las capture el parametro.
+- En la referencia, el controlador de pagos declara rutas completas
+  (`reservas/:id/comprobante`, `pagos/...`) sin prefijo de clase. En el destino,
+  evita colisiones con el controlador de reservas y documenta el orden.
+- Codigos HTTP por defecto: POST 201, GET/PATCH/DELETE 200. Login responde 200
+  de forma explicita. Respeta la convencion del destino si difiere.
+
+================================================================================
+5. MODELO DE DATOS DE REFERENCIA
+================================================================================
+5.1 Tabla usuarios
+    Campo       | Tipo                  | Reglas
+    ------------+-----------------------+------------------------------------
+    id          | UUID PK               | generado por app o DB
+    nombre      | varchar(120)          | obligatorio, trim
+    email       | varchar(150)          | obligatorio, unico, trim+lower
+    password    | varchar(255)          | hash, NUNCA seleccionado por
+                |                       | defecto, nunca serializado
+    rol         | enum rol_usuario      | CLIENTE | EMPLEADO, default CLIENTE
+    activo      | boolean               | default true
+    createdAt   | timestamptz           | default now
+    updatedAt   | timestamptz           | default now, actualizado
+
+5.2 Tabla canchas
+    Campo       | Tipo                  | Reglas
+    ------------+-----------------------+------------------------------------
+    id          | UUID PK               |
+    nombre      | varchar(100)          | obligatorio, unico, trim
+    descripcion | varchar(500)          | nullable, trim
+    precioHora  | numeric(12,2)         | obligatorio, > 0, 2 decimales
+    activa      | boolean               | default true
+    createdAt   | timestamptz           |
+    updatedAt   | timestamptz           |
+
+5.3 Tabla horarios
+    Campo       | Tipo                  | Reglas
+    ------------+-----------------------+------------------------------------
+    id          | UUID PK               |
+    canchaId    | UUID FK canchas       | obligatorio, ON DELETE CASCADE
+    diaSemana   | smallint              | 1=lunes ... 7=domingo (ISO)
+    horaInicio  | varchar(5)            | HH:mm, 00:00-23:59
+    horaFin     | varchar(5)            | HH:mm, 00:00-23:59, > horaInicio
+    activo      | boolean               | default true
+    createdAt   | timestamptz           |
+    updatedAt   | timestamptz           |
+
+    Restriccion unica: (canchaId, diaSemana, horaInicio, horaFin)
+    Indice: (canchaId, diaSemana)
+
+5.4 Tabla reservas
+    Campo           | Tipo                  | Reglas
+    ----------------+-----------------------+--------------------------------
+    id              | UUID PK               |
+    codigo          | varchar(50)           | unico, generado
+    clienteId       | UUID FK usuarios      | obligatorio, ON DELETE RESTRICT
+    canchaId        | UUID FK canchas       | obligatorio, ON DELETE RESTRICT
+    fecha           | date                  | obligatoria, YYYY-MM-DD
+    horaInicio      | varchar(5)            | HH:mm
+    horaFin         | varchar(5)            | HH:mm, > horaInicio
+    duracionMinutos | integer               | > 0, derivado
+    precioHora      | numeric(12,2)         | snapshot al crear
+    total           | numeric(12,2)         | derivado y redondeado a 2
+    estado          | enum estado_reserva   | default PENDIENTE_PAGO
+    createdAt       | timestamptz           |
+    updatedAt       | timestamptz           |
+
+    Indices: (clienteId, estado), (canchaId, fecha), (estado).
+    Mejora recomendada: restriccion de exclusion para evitar solapamientos a
+    nivel de base de datos (ver seccion 12).
+
+5.5 Tabla pagos
+    Campo           | Tipo                  | Reglas
+    ----------------+-----------------------+--------------------------------
+    id              | UUID PK               |
+    reservaId       | UUID FK reservas      | obligatorio, ON DELETE CASCADE
+    monto           | numeric(12,2)         | copiado del total de la reserva
+    comprobante     | varchar(255)          | nombre de archivo generado
+    referencia      | varchar(100)          | nullable, trim
+    estado          | enum estado_pago      | default PENDIENTE
+    observacion     | varchar(500)          | nullable
+    verificadoPorId | UUID FK usuarios      | nullable, ON DELETE SET NULL
+    verificadoEn    | timestamptz           | nullable
+    createdAt       | timestamptz           |
+    updatedAt       | timestamptz           |
+
+    Indices: (reservaId), (estado).
+
+5.6 Tabla detalles_reserva
+    Campo           | Tipo                  | Reglas
+    ----------------+-----------------------+--------------------------------
+    id              | UUID PK               |
+    codigo          | varchar(50)           | unico, generado
+    reservaId       | UUID FK reservas      | unico, ON DELETE CASCADE
+    clienteNombre   | varchar(120)          | snapshot
+    clienteEmail    | varchar(150)          | snapshot
+    canchaNombre    | varchar(100)          | snapshot
+    fecha           | date                  | snapshot
+    horaInicio      | varchar(5)            | snapshot
+    horaFin         | varchar(5)            | snapshot
+    duracionMinutos | integer               | snapshot
+    precioHora      | numeric(12,2)         | snapshot
+    total           | numeric(12,2)         | snapshot
+    generadoEn      | timestamptz           | default now
+
+    El detalle es un comprobante inmutable: no debe actualizarse si luego cambia
+    el nombre del cliente, la cancha o el precio.
+
+5.7 Relaciones y borrado
+- canchas 1:N horarios (CASCADE al borrar cancha).
+- canchas 1:N reservas (RESTRICT: no borrar cancha con reservas).
+- usuarios 1:N reservas como cliente (RESTRICT: no borrar usuario con reservas).
+- reservas 1:N pagos (CASCADE).
+- reservas 1:1 detalle (CASCADE, unico por reserva).
+- usuarios 1:N pagos verificados (SET NULL al borrar empleado).
+
+5.8 Tipos y convenciones
+- Dinero: numeric(12,2). Convertir a number al serializar, nunca enviar string.
+- Fechas de calendario: tipo date y string YYYY-MM-DD. No convertir a UTC con
+  hora; representan el dia del negocio.
+- Horas: string HH:mm de 24 horas, longitud 5. Comparar convirtiendo a minutos
+  desde medianoche.
+- Marcas de tiempo: timestamptz, serializadas en ISO 8601.
+- IDs: UUID. Si el destino usa otra estrategia, mantener el contrato opaco.
+- Booleans: true/false reales, no "true"/"false".
+- Enums: en PostgreSQL usar tipos enum; en otras bases usar varchar + CHECK o
+  catalogos, manteniendo los mismos valores.
+
+5.9 Migracion de referencia
+- Crear extension uuid-ossp (o generar UUID en la aplicacion).
+- Crear tipos enum: rol_usuario, estado_reserva, estado_pago.
+- Crear tablas en orden: canchas, horarios, usuarios, reservas, pagos,
+  detalles_reserva.
+- Crear indices y constraints unicos.
+- Crear FKs con los ON DELETE indicados.
+- No usar `synchronize` en produccion.
+
+================================================================================
+6. ENUMS Y MAQUINAS DE ESTADO
+================================================================================
+6.1 Enums de referencia
+
+    Rol: CLIENTE | EMPLEADO
+
+    EstadoReserva:
+      PENDIENTE_PAGO  reserva creada, sin comprobante valido en revision
+      PENDIENTE       comprobante subido, esperando verificacion
+      ACEPTADO        pago aprobado; existe detalle
+      RECHAZADO       pago rechazado; el cliente puede subir otro comprobante
+      CANCELADO       cancelada por el cliente
+
+    EstadoPago:
+      PENDIENTE       esperando verificacion
+      APROBADO        verificado y aceptado
+      RECHAZADO       verificado y rechazado, o cerrado por otra aprobacion
+
+6.2 Estados que ocupan una franja horaria
+Una reserva bloquea la cancha en ese horario si su estado es:
+  PENDIENTE_PAGO, PENDIENTE o ACEPTADO.
+No la bloquean: RECHAZADO ni CANCELADO.
+
+6.3 Transiciones de Reserva
+
+    DESDE            | HACIA           | DISPARADOR                  | ACTOR
+    -----------------+-----------------+-----------------------------+---------
+    (nueva)          | PENDIENTE_PAGO  | crear reserva               | CLIENTE
+    PENDIENTE_PAGO   | PENDIENTE       | subir comprobante           | CLIENTE
+    PENDIENTE_PAGO   | CANCELADO       | cancelar                    | CLIENTE
+    PENDIENTE        | ACEPTADO        | verificar pago aprobado     | EMPLEADO
+    PENDIENTE        | RECHAZADO       | verificar pago rechazado    | EMPLEADO
+    PENDIENTE        | CANCELADO       | cancelar                    | CLIENTE
+    RECHAZADO        | PENDIENTE       | subir nuevo comprobante     | CLIENTE
+    RECHAZADO        | CANCELADO       | cancelar                    | CLIENTE
+    ACEPTADO         | (sin salida)    | -                           | -
+    CANCELADO        | (sin salida)    | -                           | -
+
+6.4 Transiciones de Pago
+
+    DESDE      | HACIA     | DISPARADOR                            | ACTOR
+    -----------+-----------+---------------------------------------+---------
+    (nuevo)    | PENDIENTE | subir comprobante                     | CLIENTE
+    PENDIENTE  | APROBADO  | verificar con aprobado=true           | EMPLEADO
+    PENDIENTE  | RECHAZADO | verificar con aprobado=false          | EMPLEADO
+    PENDIENTE  | RECHAZADO | cierre automatico al aprobar otro pago| SISTEMA
+
+6.5 Invariantes
+- Una reserva no puede tener dos pagos PENDIENTE a la vez.
+- Una reserva ACEPTADA tiene exactamente un detalle y un pago APROBADO.
+- Una reserva no puede tener mas de un pago APROBADO.
+- Una reserva CANCELADA no puede volver a PENDIENTE ni recibir comprobantes.
+- Una reserva ACEPTADA no se puede cancelar con este flujo.
+- Una reserva RECHAZADA puede recibir un nuevo comprobante; el pago anterior
+  queda como historico.
+- El detalle solo se crea al aprobar; nunca antes.
+- El total siempre se calcula en servidor; nunca se acepta del cliente.
+- El monto del pago siempre es el total de la reserva; no se acepta del cliente.
+
+================================================================================
+7. CONTRATOS DE API
+================================================================================
+Formato de error recomendado (adaptar al destino):
+{
+  "statusCode": 409,
+  "message": "Mensaje legible",
+  "timestamp": "2026-10-25T12:00:00.000Z"
+}
+
+7.1 AUTENTICACION
+
+7.1.1 POST /auth/registro
+Acceso: publico.
+Body JSON:
+{
+  "nombre": "Juan Perez",
+  "email": "juan@correo.com",
+  "password": "Cliente123*"
+}
+Validaciones:
+- nombre: string, no vacio, max 120, trim.
+- email: email valido, max 150, trim + lowercase.
+- password: string, 8 a 72 caracteres.
+Reglas:
+- Si el email ya existe: 409 "El correo ya esta registrado".
+- Hashear password (bcrypt costo 10 o el estandar del destino).
+- Crear siempre con rol CLIENTE y activo=true.
+- No permitir elegir rol desde el body.
+- Firmar token y responder sesion.
+Respuesta 201:
+{
+  "accessToken": "<jwt>",
+  "tokenType": "Bearer",
+  "usuario": { "id": "...", "nombre": "Juan Perez",
+               "email": "juan@correo.com", "rol": "CLIENTE" }
+}
+Errores: 400 validacion; 409 email duplicado.
+
+7.1.2 POST /auth/login
+Acceso: publico. Responde 200.
+Body:
+{ "email": "juan@correo.com", "password": "Cliente123*" }
+Reglas:
+- Normalizar email.
+- Buscar usuario incluyendo password (en la referencia esta oculto por defecto).
+- Si no existe o esta inactivo: 401 "Credenciales invalidas".
+- Comparar hash; si falla: 401 mismo mensaje (no revelar cual fallo).
+- Responder la misma estructura de sesion que registro.
+Errores: 400 validacion; 401 credenciales.
+
+7.1.3 GET /auth/perfil
+Acceso: autenticado.
+Reglas:
+- El guard JWT valida firma y expiracion.
+- Cargar usuario por id del token y rechazar si no existe o esta inactivo.
+- Responder { id, nombre, email, rol }. Nunca password.
+
+7.2 CANCHAS Y HORARIOS
+
+7.2.1 GET /canchas
+Acceso: autenticado (cualquier rol).
+Reglas:
+- Listar todas las canchas con sus horarios.
+- Ordenar por nombre ASC.
+- Ordenar horarios por diaSemana ASC y horaInicio ASC.
+- Serializar precioHora como numero.
+Respuesta 200: array de cancha.
+
+Cancha serializada:
+{
+  "id": "...",
+  "nombre": "Cancha El Golazo",
+  "descripcion": "Cancha sintetica de futbol 5",
+  "precioHora": 80000,
+  "activa": true,
+  "horarios": [
+    { "id": "...", "canchaId": "...", "diaSemana": 1,
+      "horaInicio": "08:00", "horaFin": "22:00", "activo": true,
+      "createdAt": "...", "updatedAt": "..." }
+  ],
+  "createdAt": "...",
+  "updatedAt": "..."
+}
+
+7.2.2 GET /canchas/:id
+Acceso: autenticado.
+Reglas: buscar por id con horarios; 404 "La cancha no existe" si no existe.
+Respuesta 200: cancha serializada.
+
+7.2.3 POST /canchas
+Acceso: EMPLEADO.
+Body:
+{
+  "nombre": "Cancha El Golazo",
+  "descripcion": "Cancha sintetica de futbol 5",
+  "precioHora": 80000,
+  "activa": true
+}
+Validaciones:
+- nombre: string no vacio, max 100.
+- descripcion: opcional, string, max 500.
+- precioHora: number, max 2 decimales, minimo 0.01.
+- activa: opcional boolean; default true.
+Reglas:
+- trim al nombre.
+- Verificar duplicado por nombre: 400 "Ya existe una cancha con ese nombre".
+- descripcion opcional: trim; si no viene, null.
+- Guardar y devolver la cancha serializada (201).
+Errores: 400 validacion/duplicado; 403 rol; 401 token.
+
+7.2.4 PATCH /canchas/:id
+Acceso: EMPLEADO.
+Body: parcial con los mismos campos de creacion.
+Reglas:
+- 404 si no existe.
+- Aplicar solo campos presentes (undefined no cambia).
+- trim en nombre y descripcion.
+- Si el nombre nuevo choca con el unico de BD: 409 por el filtro global
+  (mejora recomendada: validar antes y devolver 400/409 consistente).
+- Devolver cancha serializada.
+Errores: 400/409/404/403/401.
+
+7.2.5 GET /canchas/:id/horarios
+Acceso: autenticado.
+Reglas:
+- 404 si la cancha no existe.
+- Listar horarios de la cancha ordenados por diaSemana y horaInicio.
+- Devolver entidades de horario tal cual (incluye canchaId, activo y fechas).
+
+7.2.6 POST /canchas/:id/horarios
+Acceso: EMPLEADO.
+Body:
+{ "diaSemana": 1, "horaInicio": "08:00", "horaFin": "22:00" }
+Validaciones:
+- diaSemana: entero 1..7.
+- horaInicio y horaFin: HH:mm (00:00-23:59).
+Reglas:
+- 404 si la cancha no existe.
+- Convertir a minutos; exigir inicio < fin:
+  400 "La hora de inicio debe ser menor que la hora de fin".
+- Crear activo=true (el DTO de referencia no expone activo).
+- Restriccion unica exacta (cancha, dia, inicio, fin); duplicado -> 409 por
+  filtro de BD.
+- No se valida solapamiento entre horarios del mismo dia en la referencia.
+  Mejora recomendada: validar y rechazar solapamientos.
+- Devolver horario creado (201).
+
+7.2.7 DELETE /canchas/:canchaId/horarios/:horarioId
+Acceso: EMPLEADO.
+Reglas:
+- Buscar horario por id Y canchaId; si no: 404
+  "El horario no existe para esta cancha".
+- Borrar fisicamente.
+- Responder 200 { "message": "Horario eliminado correctamente" }.
+- No cancela reservas ya existentes en esa franja.
+Errores: 404/403/401.
+
+7.3 RESERVAS
+
+7.3.1 GET /reservas/disponibilidad?canchaId=...&fecha=YYYY-MM-DD
+Acceso: autenticado (en la referencia, no es publico).
+Validaciones:
+- canchaId: string no vacio.
+- fecha: YYYY-MM-DD y fecha de calendario valida.
+Reglas:
+1. Parsear y validar fecha; invalida -> 400 "La fecha no es valida".
+2. Si fecha < hoy local: 400
+   "No se puede consultar disponibilidad de una fecha pasada".
+3. Buscar cancha por id; si no: 404 "La cancha no existe".
+   No se rechaza cancha inactiva; se devuelve su flag activa.
+4. Calcular diaSemana ISO (1=lunes ... 7=domingo).
+5. Obtener horarios activos de esa cancha y dia, orden horaInicio ASC.
+6. Obtener reservas de esa cancha y fecha en estados que ocupan,
+   seleccionando codigo, horaInicio, horaFin y estado, orden horaInicio ASC.
+7. Responder:
+{
+  "fecha": "2026-10-25",
+  "diaSemana": 7,
+  "cancha": { "id": "...", "nombre": "...", "precioHora": 80000,
+              "activa": true },
+  "horarios": [ ... ],
+  "reservasOcupadas": [
+    { "codigo": "RES-20261025-A1B2C3", "horaInicio": "18:00",
+      "horaFin": "20:00", "estado": "ACEPTADO" }
+  ]
+}
+Notas:
+- No calcula franjas libres; el cliente las deriva.
+- Las reservas de hoy ya pasadas tambien aparecen; el frontend filtra.
+- Privacidad: la referencia expone codigos de reservas de otros clientes.
+  Mejora recomendada: devolver solo horas ocupadas, sin codigo.
+- Requiere token; mejora recomendada: permitir consulta publica si el negocio
+  lo acepta.
+
+7.3.2 GET /reservas/mis-reservas
+Acceso: CLIENTE.
+Reglas:
+- Filtrar por clienteId = usuario autenticado.
+- Incluir cancha, cliente, pagos (con verificador) y detalle.
+- Orden createdAt DESC.
+- Devolver array serializado.
+- Sin paginacion en la referencia. Mejora recomendada: paginar.
+
+7.3.3 GET /reservas?estado=&fecha=&canchaId=
+Acceso: EMPLEADO.
+Reglas:
+- Filtros opcionales y combinables: estado (enum), fecha (YYYY-MM-DD,
+  validar calendario), canchaId (string).
+- Sin filtros devuelve todas.
+- Incluir relaciones y ordenar createdAt DESC.
+- Sin paginacion en la referencia. Mejora recomendada: paginar y limitar.
+
+7.3.4 POST /reservas
+Acceso: CLIENTE.
+Body:
+{
+  "canchaId": "uuid",
+  "fecha": "2026-10-25",
+  "horaInicio": "18:00",
+  "horaFin": "20:00"
+}
+Validaciones:
+- canchaId: string no vacio.
+- fecha: YYYY-MM-DD valida.
+- horaInicio/horaFin: HH:mm 00:00-23:59.
+Reglas en orden:
+1. Parsear fecha; invalida -> 400.
+2. Si fecha < hoy local: 400
+   "No se puede reservar en una fecha pasada".
+3. Convertir horas a minutos; si inicio >= fin: 400
+   "La hora de inicio debe ser menor que la hora de fin".
+4. Si fecha == hoy: comparar inicio con minutos actuales del servidor;
+   si inicio <= ahora: 400
+   "La hora de inicio debe ser posterior a la hora actual".
+5. Buscar cancha con sus horarios; si no: 404.
+6. Si cancha.activa == false: 400 "La cancha no esta disponible".
+7. Calcular diaSemana ISO.
+8. Filtrar horarios activos de ese dia.
+9. Exigir que exista al menos un horario que CONTENGA completamente el rango:
+   inicio >= horario.inicio Y fin <= horario.fin. Si no:
+   400 "La cancha no tiene disponibilidad en el horario seleccionado".
+10. Buscar solapamiento en la misma cancha y fecha:
+    estados en (PENDIENTE_PAGO, PENDIENTE, ACEPTADO)
+    Y horaInicio < nuevaHoraFin
+    Y horaFin > nuevaHoraInicio.
+    Si existe: 409 "Ya existe una reserva para ese horario en la cancha".
+11. duracionMinutos = fin - inicio.
+12. total = round2(precioHora * duracionMinutos / 60).
+13. Crear reserva:
+    - codigo unico: "RES-YYYYMMDD-" + 6 caracteres hex mayusculas.
+    - clienteId = usuario del token.
+    - snapshot de precioHora y total.
+    - estado PENDIENTE_PAGO.
+14. Guardar, recargar con relaciones y devolver serializada (201).
+Errores: 400/404/409/403/401.
+
+Advertencia de concurrencia: en la referencia la verificacion de solapamiento
+y el insert NO estan en la misma transaccion ni hay constraint de exclusion.
+Dos requests concurrentes pueden crear la misma franja. En el destino, corrige
+esto (ver seccion 12).
+
+7.3.5 GET /reservas/:id
+Acceso: dueno de la reserva o EMPLEADO.
+Reglas:
+- Buscar con relaciones; 404 "La reserva no existe".
+- Si el usuario no es EMPLEADO y no es el cliente: 403
+  "No tiene acceso a esta reserva".
+- Devolver reserva serializada.
+
+7.3.6 PATCH /reservas/:id/cancelar
+Acceso: CLIENTE dueno (el rol debe ser CLIENTE; un EMPLEADO no usa este endpoint).
+Reglas:
+1. Abrir transaccion.
+2. Buscar reserva con lock pesimista de escritura; 404.
+3. Verificar propietario; 403.
+4. Estados permitidos: PENDIENTE_PAGO, PENDIENTE, RECHAZADO.
+   Otro estado: 400 "La reserva ya no se puede cancelar en su estado actual".
+5. Marcar como RECHAZADO todo pago PENDIENTE de la reserva, con observacion
+   "Reserva cancelada por el cliente".
+6. Marcar reserva CANCELADO.
+7. Commit.
+8. Recargar y devolver reserva serializada (200).
+Notas:
+- No se reembolsa dinero.
+- No se valida que la fecha sea futura; se puede cancelar una reserva pasada.
+- Los pagos cancelados no registran verificadoPorId ni verificadoEn.
+- Mejora recomendada: definir politica de cancelacion (plazo, penalidad,
+  reembolso) y registrarla.
+
+7.3.7 GET /reservas/:id/detalle
+Acceso: dueno o EMPLEADO.
+Reglas:
+- Buscar reserva con detalle; 404 si no existe.
+- Verificar acceso; 403.
+- Si no hay detalle: 404
+  "El detalle estara disponible cuando el pago sea aprobado".
+- Devolver detalle serializado:
+{
+  "id": "...", "codigo": "DET-20261025-XXXXXX", "reservaId": "...",
+  "clienteNombre": "...", "clienteEmail": "...", "canchaNombre": "...",
+  "fecha": "2026-10-25", "horaInicio": "18:00", "horaFin": "20:00",
+  "duracionMinutos": 120, "horas": 2, "precioHora": 80000,
+  "total": 160000, "generadoEn": "..."
+}
+
+7.3.8 GET /reservas/:id/detalle/pdf
+Acceso: dueno o EMPLEADO.
+Reglas:
+- Mismas validaciones que el detalle.
+- Generar PDF en memoria (ver seccion 14).
+- Responder binario:
+  Content-Type: application/pdf
+  Content-Disposition: inline; filename="detalle-reserva-CODIGO.pdf"
+  Content-Length: <bytes>
+- Nombre de archivo: solo caracteres alfanumericos y guiones del codigo.
+Errores: 404 si no existe o no hay detalle; 403 acceso.
+
+7.4 PAGOS
+
+7.4.1 POST /reservas/:id/comprobante
+Acceso: CLIENTE dueno.
+Content-Type: multipart/form-data.
+Campo de archivo: "comprobante" (obligatorio).
+Campo de texto: "referencia" (opcional, max 100).
+Archivo:
+- MIME permitidos: image/jpeg, image/png, image/webp, application/pdf.
+- Extensiones permitidas: .jpg, .jpeg, .png, .webp, .pdf.
+- Deben coincidir MIME y extension.
+- Tamano maximo: 5 MB.
+- Nombre guardado: UUID + extension original en minusculas.
+- Directorio configurable por UPLOAD_DIR; por defecto
+  <cwd>/uploads/comprobantes.
+Reglas en transaccion:
+1. Exigir archivo; si no: 400 "Debe adjuntar el comprobante de pago".
+2. Buscar reserva con lock pesimista; 404.
+3. Verificar propietario; 403.
+4. Si reserva.estado == PENDIENTE: 409
+   "El comprobante ya se encuentra en revision".
+5. Estados permitidos: PENDIENTE_PAGO o RECHAZADO. Otro: 409
+   "La reserva no admite un nuevo comprobante en su estado actual".
+6. Actualizar reserva a PENDIENTE.
+7. Crear pago:
+   - reservaId
+   - monto = reserva.total (ignorar monto del cliente)
+   - comprobante = nombre de archivo
+   - referencia = trim o null
+   - estado default PENDIENTE
+8. Guardar y devolver pago con relaciones, serializado (201).
+Manejo de fallos:
+- Si cualquier paso falla, eliminar el archivo subido (si existe) y propagar
+  el error.
+- Cuidado: si la transaccion ya hizo commit y falla solo la serializacion, no
+  se debe borrar el archivo. Estructura el try/catch para limpiar solo cuando
+  la transaccion no se confirmo. Mejora obligatoria en el destino.
+- No dejar archivos huerfanos ni filas sin archivo.
+Errores: 400/401/403/404/409/413.
+
+7.4.2 GET /pagos/pendientes
+Acceso: EMPLEADO.
+Reglas:
+- Listar pagos estado PENDIENTE.
+- Incluir verificador y reserva (cancha, cliente, detalle).
+- Orden createdAt ASC (los mas antiguos primero).
+- Devolver pagos serializados (incluye datos de reserva).
+- Sin paginacion en la referencia; mejora recomendada: paginar.
+
+7.4.3 PATCH /pagos/:id/verificar
+Acceso: EMPLEADO.
+Body:
+{ "aprobado": true, "observacion": "opcional, max 500" }
+Reglas en transaccion:
+1. Normalizar observacion con trim.
+2. Buscar pago con lock pesimista; 404 "El pago no existe".
+3. Buscar reserva con lock pesimista; 404.
+4. Si pago.estado != PENDIENTE: 409 "Este pago ya fue verificado".
+5. Si reserva.estado != PENDIENTE: 409
+   "La reserva no se encuentra pendiente de verificacion".
+6. Actualizar pago de forma condicional (id + estado PENDIENTE):
+   - Si aprobado: estado APROBADO, observacion (o null), verificadoPorId,
+     verificadoEn = ahora.
+   - Si rechazado: estado RECHAZADO, observacion (o
+     "Comprobante rechazado por el empleado"), verificadoPorId, verificadoEn.
+   - Si affected == 0: 409 "Este pago ya fue verificado".
+7. Actualizar reserva de forma condicional (id + estado PENDIENTE):
+   - aprobado: ACEPTADO.
+   - rechazado: RECHAZADO.
+   - Si affected == 0: 409 y rollback de todo.
+8. Si aprobado:
+   a. Marcar como RECHAZADO cualquier otro pago PENDIENTE de la misma
+      reserva, con observacion
+      "Cerrado al aprobarse otro comprobante", verificador y fecha.
+   b. Cargar reserva con cliente y cancha.
+   c. Crear DetalleReserva con snapshot de datos.
+   d. codigo: "DET-YYYYMMDD-" + 6 hex mayusculas.
+   e. Guardar.
+9. Commit.
+10. Recargar pago con relaciones y devolver serializado (200).
+Notas:
+- Si se rechaza, no se crea detalle; la reserva queda RECHAZADO y el cliente
+  puede subir otro comprobante.
+- El detalle tiene reservaId unico; no se puede duplicar.
+- El orden de locks de la referencia es pago -> reserva. Si el destino tiene
+  otros flujos que bloquean reserva -> pago, unifica el orden para evitar
+  deadlocks.
+- La operacion debe ser idempotente a nivel de negocio: una segunda llamada
+  devuelve 409 y no altera nada.
+
+7.4.4 GET /pagos/:id/comprobante
+Acceso: dueno de la reserva o EMPLEADO.
+Reglas:
+1. Buscar pago con su reserva; 404.
+2. Si no es EMPLEADO ni el cliente de la reserva: 403
+   "No tiene acceso a este comprobante".
+3. Obtener directorio de comprobantes (UPLOAD_DIR o default).
+4. Resolver ruta = directorio + nombre de archivo.
+5. Verificar que la ruta resuelta este DENTRO del directorio
+   (prevencion de path traversal); si no: 404.
+6. Verificar que el archivo exista; si no: 404
+   "El archivo del comprobante no existe".
+7. Enviar el archivo. En la referencia usa sendFile, que infiere Content-Type
+   por extension; no fuerza descarga.
+Mejoras recomendadas:
+- Definir Content-Type y Content-Disposition explicitos.
+- Servir mediante URL firmada si el almacenamiento es S3.
+- No revelar rutas internas.
+
+================================================================================
+8. SERIALIZACION (CONTRATOS DE SALIDA)
+================================================================================
+8.1 Reserva serializada
+{
+  "id": "uuid",
+  "codigo": "RES-20261025-A1B2C3",
+  "estado": "PENDIENTE_PAGO",
+  "fecha": "2026-10-25",
+  "horaInicio": "18:00",
+  "horaFin": "20:00",
+  "duracionMinutos": 120,
+  "horas": 2,
+  "precioHora": 80000,
+  "total": 160000,
+  "cancha": { "id": "uuid", "nombre": "Cancha El Golazo" },
+  "cliente": { "id": "uuid", "nombre": "Juan Perez",
+               "email": "juan@correo.com" },
+  "pagoActual": { ...pago mas reciente o null... },
+  "pagos": [ ...todos los pagos, mas reciente primero... ],
+  "detalle": { ...detalle o null... },
+  "createdAt": "2026-10-25T12:00:00.000Z",
+  "updatedAt": "2026-10-25T12:00:00.000Z"
+}
+Reglas:
+- pagos se ordenan por createdAt DESC.
+- pagoActual = pagos[0] o null.
+- horas = round2(duracionMinutos / 60).
+- precioHora y total como number.
+- No incluir password ni datos internos.
+
+8.2 Pago serializado (dentro de reserva)
+{
+  "id": "uuid",
+  "monto": 160000,
+  "referencia": "TRX-123456",
+  "estado": "PENDIENTE",
+  "observacion": null,
+  "comprobanteUrl": "/api/v1/pagos/uuid/comprobante",
+  "verificadoPor": { "id": "uuid", "nombre": "Empleado" } | null,
+  "verificadoEn": null,
+  "createdAt": "..."
+}
+Reglas:
+- comprobanteUrl es relativa y usa el prefijo real de la API. En la referencia
+  esta hardcodeada como /api/v1; en el destino debe salir de configuracion.
+- No exponer el nombre fisico del archivo ni la ruta.
+
+8.3 Pago serializado con reserva (bandeja y verificacion)
+Igual que 8.2 mas:
+{
+  "updatedAt": "...",
+  "reserva": {
+    "id": "...", "codigo": "...", "estado": "...", "fecha": "...",
+    "horaInicio": "...", "horaFin": "...", "duracionMinutos": 120,
+    "horas": 2, "precioHora": 80000, "total": 160000,
+    "cancha": { "id": "...", "nombre": "..." },
+    "cliente": { "id": "...", "nombre": "...", "email": "..." },
+    "detalle": { ... } | null
+  }
+}
+
+8.4 Detalle serializado
+Ver 7.3.7. Incluye horas calculadas, money como number y generadoEn ISO.
+
+8.5 Disponibilidad serializada
+Ver 7.3.1. Horarios y reservas ocupadas se devuelven como arrays.
+
+8.6 Reglas transversales
+- Dinero: number, 2 decimales como maximo.
+- Fechas date: string YYYY-MM-DD.
+- Timestamps: ISO 8601.
+- Enums: string con el valor exacto.
+- Nunca serializar entidades crudas si contienen relaciones sensibles,
+  password, tokens o rutas internas.
+- Mantener compatibilidad con consumidores existentes; si se agregan campos,
+  que sean aditivos.
+
+================================================================================
+9. SEGURIDAD
+================================================================================
+9.1 Autenticacion
+- JWT Bearer en cabecera Authorization.
+- Secreto obligatorio desde variable de entorno; la aplicacion debe fallar al
+  iniciar si falta. No usar secretos por defecto.
+- Expiracion configurable; referencia: 1 dia.
+- Payload minimo: sub (id), email, rol. No incluir datos sensibles.
+- Guard global: todo requiere token salvo rutas marcadas como publicas.
+- En cada request autenticado, cargar el usuario y rechazar si no existe o si
+  activo=false. No confiar solo en el contenido del token.
+- Logout/refresh: fuera de alcance; si el destino ya los tiene, integrarlos.
+
+9.2 Autorizacion
+- Dos roles: CLIENTE y EMPLEADO. Mapear a los roles/permisos del destino.
+- Guard de roles: si la ruta exige rol y no coincide, 403.
+- Sin rol exigido: cualquier usuario autenticado.
+- Reglas de propiedad:
+  - Cliente solo ve/cancela sus reservas y sube/consulta sus comprobantes.
+  - Empleado puede ver todas las reservas, verificar pagos y consultar
+    comprobantes.
+  - Empleado no crea reservas ni sube comprobantes en este flujo.
+- No confiar en ids de usuario enviados por el cliente; usar el del token.
+- No permitir mass assignment de rol, estado, total, clienteId, etc. Usar DTOs
+  con whitelist y forbidNonWhitelisted (o equivalente).
+- Mejora recomendada: devolver 404 en lugar de 403 cuando el recurso existe
+  pero no pertenece al usuario, para no filtrar existencia. Si se mantiene 403,
+  documentarlo.
+
+9.3 Contrasenas
+- Hash con bcrypt (costo 10 en referencia) o Argon2/scrypt del destino.
+- Nunca devolver el hash ni incluirlo en logs.
+- En el ORM, marcar password como no seleccionable por defecto y seleccionarlo
+  solo en login.
+- Longitud 8..72 (limite de bcrypt). Si el destino usa Argon2, ajustar.
+- Mejoras: politica de complejidad, bloqueo por intentos, rate limiting,
+  verificacion de email, recuperacion de contrasena.
+
+9.4 Archivos
+- Validar MIME y extension; idealmente validar magic bytes.
+- Limite 5 MB; configurable.
+- Nombre aleatorio (UUID), nunca el nombre original.
+- Guardar fuera del webroot o en almacenamiento de objetos privado.
+- Impedir path traversal al servir: resolver y comprobar prefijo del directorio.
+- No ejecutar ni interpretar el contenido.
+- Mejoras: antivirus, cuarentena, URLs firmadas con expiracion, cifrado en
+  reposo, limpieza de huerfanos.
+
+9.5 Otros
+- Validacion global de entrada: whitelist, forbidNonWhitelisted, transform.
+- CORS configurable; no usar "*" en produccion con credenciales.
+- Rate limiting en login, subida y verificacion.
+- No registrar tokens, passwords, datos de tarjetas ni rutas internas.
+- Errores sin stack traces en produccion.
+- Swagger protegido o deshabilitado en produccion si corresponde.
+- Cabeceras de seguridad (helmet o equivalente).
+- Consultas parametrizadas/ORM; nunca concatenar SQL con entrada.
+- Limitar tamano del body JSON.
+- Auditar acciones sensibles: creacion/cancelacion de reserva, carga y
+  verificacion de pago, cambios de cancha/horario.
+
+================================================================================
+10. VALIDACION DE ENTRADA (REFERENCIA)
+================================================================================
+Aplicar en el borde (DTO/schema) y volver a validar reglas de negocio en el
+servicio. Nunca confiar solo en el frontend.
+
+    Endpoint/campo          | Regla
+    ------------------------+------------------------------------------------
+    registro.nombre         | string, no vacio, max 120
+    registro.email          | email, max 150
+    registro.password       | string, 8..72
+    login.email             | email
+    login.password          | string, no vacio
+    cancha.nombre           | string, no vacio, max 100
+    cancha.descripcion      | opcional, string, max 500
+    cancha.precioHora       | number, max 2 decimales, >= 0.01
+    cancha.activa           | opcional boolean
+    horario.diaSemana       | entero 1..7
+    horario.horaInicio/Fin  | regex ^([01]\d|2[0-3]):[0-5]\d$
+    reserva.canchaId        | string, no vacio
+    reserva.fecha           | regex ^\d{4}-\d{2}-\d{2}$ + calendario valido
+    reserva.horaInicio/Fin  | regex HH:mm
+    disponibilidad.canchaId | string, no vacio
+    disponibilidad.fecha    | regex fecha + calendario valido
+    listar.estado           | enum EstadoReserva (opcional)
+    listar.fecha            | regex fecha (opcional)
+    listar.canchaId         | string (opcional)
+    comprobante.referencia  | opcional string max 100
+    verificar.aprobado      | boolean obligatorio
+    verificar.observacion   | opcional string max 500
+
+Reglas adicionales:
+- Rechazar campos desconocidos (forbidNonWhitelisted) para evitar mass
+  assignment.
+- Trim de strings antes de guardar.
+- Lowercase de email.
+- No aceptar precio, total, estado, clienteId ni rol desde el body del cliente.
+- Fechas imposibles (2026-02-30) deben rechazarse.
+- Hora 24:00 no es valida; usar 00:00 del dia siguiente solo si el negocio lo
+  define explicitamente (no en la referencia).
+
+================================================================================
+11. FECHAS, HORAS Y ZONA HORARIA
+================================================================================
+- fecha: dia de calendario del negocio, sin hora ni zona.
+- diaSemana ISO: lunes=1, martes=2, ..., domingo=7.
+- horaInicio/horaFin: HH:mm, 24 horas, comparables como minutos.
+- "Hoy" y "hora actual" en la referencia usan la hora local del servidor.
+  Mejora obligatoria si el servidor no esta en la zona del negocio: usar una
+  zona horaria configurable (p. ej. America/La_Paz) y una unica funcion
+  `ahoraEnZonaNegocio()`.
+- No comparar strings de fecha con timestamps sin normalizar.
+- Guardar timestamps en UTC (timestamptz) y serializar en ISO.
+- Si el destino usa otra zona, definirla y documentarla; no cambiar la
+  semantica de las fechas de calendario.
+- Validar fecha de calendario real (no aceptar 2026-02-30).
+- Considerar dias festivos/excepciones: en la referencia no existen; mejora
+  recomendada.
+
+================================================================================
+12. TRANSACCIONES Y CONCURRENCIA
+================================================================================
+12.1 Creacion de reserva (critico)
+Problema de la referencia: el chequeo de solapamiento y el insert no son
+atomicos. Dos clientes pueden reservar la misma cancha/franja a la vez.
+
+Solucion obligatoria en el destino (elegir una):
+
+A. Restriccion de exclusion en PostgreSQL (recomendada):
+   CREATE EXTENSION IF NOT EXISTS btree_gist;
+   ALTER TABLE reservas
+     ADD CONSTRAINT reservas_sin_solape
+     EXCLUDE USING gist (
+       "canchaId" WITH =,
+       "fecha" WITH =,
+       tsrange(
+         "fecha" + "horaInicio"::time,
+         "fecha" + "horaFin"::time,
+         '[)'
+       ) WITH &&
+     )
+     WHERE ("estado" IN ('PENDIENTE_PAGO','PENDIENTE','ACEPTADO'));
+   - Verificar soporte de la version de PostgreSQL y de btree_gist para UUID.
+   - Capturar la violacion (SQLSTATE 23P01) y devolver 409 con el mismo mensaje
+     de solapamiento.
+   - Si la expresion no es immutable en la version usada, crear una columna
+     generada `rango` y usarla en la exclusion.
+
+B. Lock por recurso:
+   - Abrir transaccion.
+   - Adquirir lock de asesoria (advisory lock) con clave derivada de
+     canchaId+fecha, o `SELECT ... FOR UPDATE` sobre la cancha.
+   - Verificar solapamiento.
+   - Insertar.
+   - Commit.
+   - Mantener el lock el menor tiempo posible.
+
+C. Tabla de bloqueos por franja (mas portable, mas compleja).
+   - Insertar una fila unica por cancha/fecha/franja con constraint unico.
+   - No recomendada si ya se puede usar A o B.
+
+En cualquier caso:
+- Mantener la validacion previa para dar un mensaje claro.
+- La base de datos debe ser la ultima garantia de consistencia.
+- Agregar prueba de concurrencia con dos requests simultaneos.
+
+12.2 Cancelacion y verificacion
+- Usar transacciones.
+- Bloquear la reserva (y el pago, si aplica) con lock pesimista.
+- Usar updates condicionales por estado (`WHERE id = ? AND estado = ?`) y
+  comprobar filas afectadas; si 0, error de conflicto y rollback.
+- Unificar el orden de locks en todos los flujos (por ejemplo, reserva y luego
+  pago) para evitar deadlocks.
+- Configurar reintentos ante deadlocks/serialization failures si el motor lo
+  requiere.
+- No mantener locks mientras se escribe un archivo o se genera un PDF.
+- Si el destino no soporta locks pesimistas, usar control optimista por version
+  y updates condicionales, y documentar la diferencia.
+
+12.3 Idempotencia
+- Verificar pago: una segunda llamada debe devolver 409 y no duplicar detalle.
+- Subir comprobante: evitar dos archivos/pagos por doble clic; el estado
+  PENDIENTE ya bloquea, pero agregar idempotency key si el destino lo permite.
+- Crear reserva: idempotency key opcional por request para evitar duplicados
+  por reintentos de red.
+- Detalle: reservaId unico es la garantia final.
+
+================================================================================
+13. MANEJO DE ERRORES
+================================================================================
+13.1 Codigos y mensajes de referencia
+
+    400 Bad Request
+      - La fecha no es valida
+      - No se puede reservar en una fecha pasada
+      - No se puede consultar disponibilidad de una fecha pasada
+      - La hora de inicio debe ser menor que la hora de fin
+      - La hora de inicio debe ser posterior a la hora actual
+      - La cancha no esta disponible
+      - La cancha no tiene disponibilidad en el horario seleccionado
+      - Ya existe una cancha con ese nombre
+      - La reserva ya no se puede cancelar en su estado actual
+      - El comprobante debe ser una imagen JPG, PNG, WEBP o un PDF
+      - Debe adjuntar el comprobante de pago
+      - Datos enviados invalidos (validacion)
+      - El campo del archivo debe llamarse comprobante
+
+    401 Unauthorized
+      - Credenciales invalidas
+      - Sesion no valida o usuario inactivo
+      - Token ausente, invalido o expirado
+
+    403 Forbidden
+      - No tiene permisos para realizar esta accion
+      - No tiene acceso a esta reserva
+      - No tiene acceso a este comprobante
+
+    404 Not Found
+      - La cancha no existe
+      - La reserva no existe
+      - El pago no existe
+      - El horario no existe para esta cancha
+      - El detalle estara disponible cuando el pago sea aprobado
+      - El archivo del comprobante no existe
+      - El comprobante no existe
+
+    409 Conflict
+      - El correo ya esta registrado
+      - Ya existe una reserva para ese horario en la cancha
+      - El comprobante ya se encuentra en revision
+      - La reserva no admite un nuevo comprobante en su estado actual
+      - Este pago ya fue verificado
+      - La reserva no se encuentra pendiente de verificacion
+      - Ya existe un registro con esos datos (unique de BD)
+      - La operacion entra en conflicto con otros registros (FK de BD)
+
+    413 Payload Too Large
+      - El comprobante no puede superar los 5 MB
+
+    500 Internal Server Error
+      - Ocurrio un error en la base de datos
+      - Error no controlado
+
+13.2 Filtros globales de referencia
+- QueryFailedError de PostgreSQL:
+  - 23505 unique_violation -> 409 "Ya existe un registro con esos datos".
+  - 23503 foreign_key_violation -> 409 "La operacion entra en conflicto...".
+  - 23502 not_null_violation o 22P02 invalid_text_representation -> 400
+    "Los datos enviados no son validos".
+  - Otros -> 500.
+- MulterError:
+  - LIMIT_FILE_SIZE -> 413 "El comprobante no puede superar los 5 MB".
+  - LIMIT_UNEXPECTED_FILE -> 400 "El campo del archivo debe llamarse
+    comprobante".
+  - Otros -> 400.
+- En el destino, adaptar a su capa de errores y su formato, conservando el
+  status y la semantica. No filtrar detalles internos.
+- Registrar el error completo en logs internos con id de correlacion; devolver
+  un mensaje seguro al cliente.
+
+================================================================================
+14. GENERACION DEL PDF
+================================================================================
+14.1 Objetivo
+Generar un comprobante visual del detalle aprobado, en memoria, sin archivos
+temporales, y enviarlo inline.
+
+14.2 Libreria
+- Referencia: pdf-lib.
+- Si el destino ya tiene una libreria de PDF, reutilizarla y replicar el
+  contenido, no la dependencia.
+
+14.3 Formato
+- Pagina A4: 595.28 x 841.89 puntos.
+- Margen: 48 puntos.
+- Paleta verde institucional (o la del destino).
+- Fuentes Helvetica normal y bold (o la fuente corporativa; si se usan
+  caracteres no cubiertos, embeber una fuente Unicode).
+- Encabezado con titulo del sistema, subtitulo "DETALLE DE RESERVA APROBADA"
+  y codigo del detalle a la derecha.
+- Etiqueta de estado "PAGO APROBADO".
+- Seccion "INFORMACION DEL CLIENTE": nombre y correo.
+- Seccion "DETALLE DE LA RESERVA": cancha, fecha en texto (ej. "25 de octubre
+  de 2026"), horario "18:00 - 20:00", duracion ("2 horas"), precio por hora.
+- Caja de total con etiqueta "TOTAL DE LA RESERVA", leyenda "Pago verificado
+  por el equipo" y monto destacado.
+- Pie: "Presenta este documento al llegar a la cancha", nombre del sistema y
+  fecha/hora de generacion.
+- Formato de moneda: "Bs. 160.000" (adaptar moneda y separadores al destino).
+- Truncar textos largos con "..." para no desbordar.
+- Metadatos del PDF: titulo, autor, asunto, creador.
+- Nombre: `detalle-reserva-<codigo-saneado>.pdf`.
+- No incluir datos sensibles innecesarios (numero de documento, telefono,
+  direccion) salvo que el negocio lo requiera.
+- Asegurar UTF-8 y acentos correctos; probar con nombres con tildes y enie.
+
+14.4 Contrato HTTP
+- Content-Type: application/pdf.
+- Content-Disposition: inline; filename="...".
+- Content-Length correcto.
+- No cachear por defecto si contiene datos personales; definir Cache-Control.
+- Errores antes de escribir headers; si falla la generacion, responder JSON de
+  error, no un PDF corrupto.
+
+================================================================================
+15. CONFIGURACION Y VARIABLES DE ENTORNO
+================================================================================
+    Variable            | Obligatoria | Default referencia | Uso
+    --------------------+-------------+--------------------+------------------
+    DB_HOST             | si          | localhost          | PostgreSQL
+    DB_PORT             | no          | 5432               |
+    DB_USERNAME         | si          | -                  |
+    DB_PASSWORD         | si          | -                  | nunca loggear
+    DB_DATABASE         | si          | -                  |
+    DB_SSL              | no          | false              | "true" para SSL
+    JWT_SECRET          | si          | -                  | sin default
+    JWT_EXPIRES_IN      | no          | 1d                 | expiracion token
+    PORT                | no          | 3000               |
+    CORS_ORIGIN         | no          | *                  | restringir en prod
+    UPLOAD_DIR          | no          | <cwd>/uploads/comprobantes |
+    API_PREFIX          | no          | api/v1             | prefijo real
+    BUSINESS_TIMEZONE   | recomendada | zona del servidor  | calculo de hoy
+    MAX_UPLOAD_MB       | no          | 5                  | limite archivo
+
+Reglas:
+- Fallar al iniciar si falta un secreto obligatorio.
+- No commitear .env con secretos.
+- Documentar un .env.example sin valores reales.
+- En el destino, reutilizar el sistema de configuracion existente.
+- El prefijo de la API no debe hardcodearse en serializadores; usar config.
+
+================================================================================
+16. MIGRACIONES Y BACKFILL EN EL SISTEMA DESTINO
+================================================================================
+16.1 Principios
+- Migraciones aditivas primero; destructivas al final y con respaldo.
+- Nunca bloquear tablas grandes; usar `CREATE INDEX CONCURRENTLY` cuando aplique.
+- Probar en una copia de la base y medir tiempos.
+- Mantener compatibilidad durante el despliegue (expandir, migrar, contraer).
+- No usar synchronize en produccion.
+- Nombrar migraciones con el estandar del destino.
+
+16.2 Estrategia recomendada (expandir/contraer)
+1. Agregar columnas nuevas como nullable o con default seguro.
+2. Crear tablas nuevas (pagos, detalles, horarios) sin tocar las existentes.
+3. Backfill de datos historicos.
+4. Agregar constraints unicos, FKs e indices cuando los datos esten limpios.
+5. Pasar columnas a NOT NULL.
+6. Desplegar codigo que escribe en el nuevo esquema.
+7. Retirar columnas antiguas solo tras validar y con respaldo.
+
+16.3 Backfill de reservas existentes
+Mapear el estado legado al nuevo:
+- Pagada/aprobada -> ACEPTADO.
+- Comprobante en revision -> PENDIENTE.
+- Sin pago -> PENDIENTE_PAGO.
+- Rechazada -> RECHAZADO.
+- Cancelada/anulada -> CANCELADO.
+Reglas:
+- Generar `codigo` unico para filas sin codigo.
+- Calcular `duracionMinutos`, `precioHora` y `total` si faltan, usando el
+  precio historico disponible; documentar la fuente.
+- Crear `detalles_reserva` para reservas ya aprobadas que no tengan detalle,
+  de forma idempotente y con snapshot de los datos actuales.
+- No crear pagos ficticios sin archivo de comprobante; si el legado tiene
+  comprobante, mapear el archivo o dejarlo referenciado.
+- Validar que no queden solapamientos historicos; si los hay, reportarlos y
+  decidir con el negocio (no borrar datos automaticamente).
+- Validar que no haya multiples pagos aprobados por reserva.
+- Despues del backfill, ejecutar consultas de verificacion y guardar evidencia.
+
+16.4 Rollback
+- Si la migracion falla: revertir en transaccion si el motor lo permite.
+- Si ya se desplego: plan de rollback documentado; no borrar datos nuevos sin
+  respaldo.
+- Mantener el codigo anterior compatible durante la ventana de despliegue.
+
+16.5 Datos de prueba (seed) de referencia
+- Empleado: empleado@canchas.com / Empleado123*
+- Cliente: cliente@demo.com / Cliente123*
+- 10 canchas con horarios 08:00-22:00 todos los dias.
+Estos valores son solo para desarrollo. En el destino:
+- No ejecutar seeds con contrasenas conocidas en produccion.
+- Usar variables o un comando explicito para entornos de prueba.
+- Asegurar codificacion UTF-8 (el seed de referencia tiene textos con
+  caracteres corruptos; no replicar ese problema).
+
+================================================================================
+17. PLAN DE IMPLEMENTACION POR FASES
+================================================================================
+FASE 0 - Descubrimiento y mapeo (seccion 3)
+Entregables: inventario, tabla de mapeo, plan, riesgos, preguntas.
+Criterio de salida: plan aprobado.
+
+FASE 1 - Esquema y migraciones
+Tareas:
+- Crear/extender tablas, enums, indices, constraints y FKs.
+- Backfill definido (si hay datos).
+- Seed de desarrollo.
+- Repositorios/entidades alineados al ORM del destino.
+Pruebas: migracion up/down en base limpia; up/down con datos; constraints.
+Criterio: esquema reproducible desde cero y desde la version anterior.
+
+FASE 2 - Autenticacion y autorizacion
+Tareas:
+- Registro, login, perfil.
+- Hash de password, JWT, guard global, roles, ownership.
+- Si el destino ya tiene auth, integrar sin duplicar.
+Pruebas: registro unico, login valido/invalido/inactivo, token expirado,
+acceso por rol, acceso por propietario.
+Criterio: 401/403 correctos y password nunca expuesto.
+
+FASE 3 - Canchas y horarios
+Tareas:
+- CRUD de canchas (listar, ver, crear, editar).
+- Horarios (listar, crear, eliminar).
+- Serializacion y validaciones.
+Pruebas: duplicados, precios invalidos, horario invertido, permisos, 404.
+Criterio: endpoints estables y consistentes.
+
+FASE 4 - Disponibilidad y reservas
+Tareas:
+- Disponibilidad por fecha.
+- Creacion con todas las validaciones.
+- Mis reservas, listado global, consulta individual.
+- Cancelacion transaccional.
+- Proteccion contra solapamiento concurrente.
+Pruebas: casos de la seccion 18, incluida concurrencia.
+Criterio: no se puede sobrevender una franja; estados correctos.
+
+FASE 5 - Pagos y comprobantes
+Tareas:
+- Subida de archivo con validacion y limpieza.
+- Bandeja de pendientes.
+- Verificacion aprobar/rechazar con transaccion y locks.
+- Creacion de detalle al aprobar.
+- Consulta segura de comprobante.
+Pruebas: tipos/tamano, duplicados, estados, doble verificacion, archivo
+faltante, path traversal.
+Criterio: ciclo de pago completo y auditable.
+
+FASE 6 - Detalle y PDF
+Tareas:
+- Consulta de detalle.
+- Generacion de PDF y headers.
+- Nombre de archivo seguro.
+Pruebas: contenido, acentos, acceso, reserva sin detalle.
+Criterio: PDF valido y solo para pagos aprobados.
+
+FASE 7 - Endurecimiento y cierre
+Tareas:
+- Rate limiting, logs/auditoria, headers de seguridad.
+- Paginacion si se aprobo.
+- Documentacion OpenAPI.
+- Revision de indices y consultas N+1.
+- Pruebas de regresion y carga basica.
+Criterio: checklist de la seccion 20 completo.
+
+================================================================================
+18. PLAN DE PRUEBAS
+================================================================================
+18.1 Unitarias (servicios/dominio)
+- Calculo de total: 60 min = precio; 90 min = 1.5x; redondeo a 2 decimales.
+- Conversion HH:mm a minutos y validacion de formato.
+- Validacion de fecha de calendario (incluye 2026-02-30).
+- Dia de semana ISO (domingo=7).
+- Generacion de codigos con prefijo y longitud correctos.
+- Maquina de estados de reserva y pago (transiciones validas e invalidas).
+- Serializadores: money number, horas redondeadas, pagos ordenados.
+- Verificacion de acceso propietario/empleado.
+- Nombre de archivo PDF saneado.
+
+18.2 Integracion / E2E (API + base real o contenedor)
+Autenticacion:
+1. Registro exitoso devuelve token y rol CLIENTE.
+2. Registro con email duplicado (case-insensitive) -> 409.
+3. Registro con password corta -> 400.
+4. Login correcto -> 200 + token.
+5. Login con password incorrecta -> 401.
+6. Login con usuario inactivo -> 401.
+7. Perfil sin token -> 401; con token valido -> datos; usuario desactivado
+   despues del token -> 401.
+8. Body con campo extra (p. ej. rol) -> 400 por whitelist.
+
+Canchas/horarios:
+9. Crear cancha como EMPLEADO -> 201.
+10. Crear cancha como CLIENTE -> 403.
+11. Nombre duplicado -> 400/409 segun contrato.
+12. Precio 0 o negativo -> 400.
+13. Crear horario invertido -> 400.
+14. Crear horario duplicado exacto -> 409.
+15. Eliminar horario de otra cancha -> 404.
+16. Listado ordenado por nombre y horarios por dia/hora.
+
+Disponibilidad:
+17. Fecha pasada -> 400.
+18. Fecha invalida -> 400.
+19. Cancha inexistente -> 404.
+20. Devuelve solo horarios activos del dia correcto.
+21. Devuelve reservas en estados que ocupan y excluye CANCELADO/RECHAZADO.
+
+Creacion de reserva:
+22. Caso feliz: total correcto, estado PENDIENTE_PAGO, codigo unico.
+23. Fecha pasada -> 400.
+24. Hora inicio >= fin -> 400.
+25. Hoy con hora ya pasada -> 400.
+26. Cancha inactiva -> 400.
+27. Fuera del horario de atencion -> 400.
+28. Rango que cruza dos horarios -> 400 (debe estar contenido en uno).
+29. Solapamiento con PENDIENTE_PAGO/PENDIENTE/ACEPTADO -> 409.
+30. Franja contigua (18-20 y 20-22) -> permitida.
+31. Misma franja en otra cancha -> permitida.
+32. Misma franja en otro dia -> permitida.
+33. Solapamiento con CANCELADO/RECHAZADO -> permitida.
+34. Concurrencia: dos POST simultaneos misma franja -> solo uno 201, el otro
+    409; una sola fila en BD.
+35. CLIENTE no puede reservar en nombre de otro (clienteId del token).
+
+Consultas y cancelacion:
+36. Cliente ve solo sus reservas.
+37. Empleado ve todas y filtra por estado/fecha/cancha.
+38. Cliente no puede ver reserva ajena -> 403/404.
+39. Empleado puede ver cualquier reserva.
+40. Cancelar PENDIENTE_PAGO/PENDIENTE/RECHAZADO -> CANCELADO y pagos pendientes
+    rechazados.
+41. Cancelar ACEPTADO/CANCELADO -> 400.
+42. Cancelar reserva ajena -> 403.
+43. Cancelacion concurrente con verificacion: no debe quedar estado incoherente.
+
+Pagos:
+44. Subir JPG/PNG/WEBP/PDF valido -> 201, reserva PENDIENTE, pago PENDIENTE.
+45. Sin archivo -> 400.
+46. Tipo no permitido -> 400.
+47. Archivo > 5 MB -> 413.
+48. Campo con nombre incorrecto -> 400.
+49. Subir a reserva ajena -> 403.
+50. Subir cuando ya hay PENDIENTE -> 409.
+51. Subir a ACEPTADO/CANCELADO -> 409.
+52. Reintentar tras RECHAZADO -> permitido, nuevo pago.
+53. Empleado lista pendientes ordenados por antiguedad.
+54. Aprobar -> pago APROBADO, reserva ACEPTADO, detalle creado, otros pagos
+    pendientes rechazados.
+55. Rechazar -> pago RECHAZADO, reserva RECHAZADO, sin detalle.
+56. Verificar dos veces -> 409 y sin cambios.
+57. Verificar pago de reserva no PENDIENTE -> 409.
+58. Verificar como CLIENTE -> 403.
+59. Detalle creado con snapshot correcto y codigo unico.
+60. Aprobacion concurrente de dos pagos: solo uno APROBADO, un detalle.
+
+Detalle/PDF/comprobante:
+61. Detalle sin pago aprobado -> 404.
+62. Detalle de reserva ajena -> 403.
+63. PDF devuelve application/pdf, filename correcto y contenido no vacio.
+64. PDF con acentos/enie no falla.
+65. Comprobante propio -> 200; ajeno -> 403; empleado -> 200.
+66. Archivo faltante -> 404.
+67. Intento de path traversal en el nombre -> 404 (nunca sale del directorio).
+68. Pago inexistente -> 404.
+
+Regresion:
+69. Endpoints existentes del destino siguen funcionando.
+70. Contratos existentes no cambian de forma incompatible.
+71. Migracion up/down y backfill no pierden datos.
+
+18.3 Pruebas no funcionales
+- Carga basica en disponibilidad y creacion de reservas.
+- Indices usados en consultas por cancha/fecha/estado.
+- Archivos huerfanos: escaneo y limpieza.
+- Logs sin datos sensibles.
+- Timeout y reintentos de BD.
+
+================================================================================
+19. CRITERIOS DE ACEPTACION
+================================================================================
+Funcionales:
+[ ] Los 22 endpoints (o sus equivalentes) existen y respetan acceso/roles.
+[ ] Registro/login/perfil funcionan con password hasheada y JWT.
+[ ] Un usuario inactivo no puede autenticarse ni usar un token previo.
+[ ] Canchas y horarios se gestionan con validaciones y permisos.
+[ ] Disponibilidad devuelve horarios activos y reservas que ocupan.
+[ ] Crear reserva valida fecha, hora, cancha, horario y solapamiento.
+[ ] El total se calcula en servidor y coincide con precio x duracion.
+[ ] La reserva nace PENDIENTE_PAGO y solo el dueno la ve/cancela.
+[ ] Subir comprobante deja la reserva PENDIENTE y crea un pago PENDIENTE.
+[ ] Solo EMPLEADO ve pendientes y verifica pagos.
+[ ] Aprobar crea detalle una sola vez y deja reserva ACEPTADO.
+[ ] Rechazar deja reserva RECHAZADO y permite reintento.
+[ ] Cancelar solo desde estados permitidos y rechaza pagos pendientes.
+[ ] Detalle y PDF solo existen/acceden tras aprobacion y para dueno/empleado.
+[ ] Comprobante se sirve solo a dueno/empleado y sin path traversal.
+[ ] No se puede sobrevender una franja ni con concurrencia.
+
+Tecnicos:
+[ ] Migraciones reproducibles y reversibles.
+[ ] Constraints e indices creados.
+[ ] Validacion global y DTOs/schemas.
+[ ] Errores con status y formato consistentes.
+[ ] Transacciones y locks en cancelar/verificar/subir.
+[ ] Limpieza de archivos ante fallos.
+[ ] Sin secretos hardcodeados.
+[ ] Sin password ni rutas internas en respuestas/logs.
+[ ] Swagger/OpenAPI actualizado.
+[ ] Pruebas unitarias e integracion verdes.
+[ ] Sin regresiones en el modulo existente.
+[ ] Rendimiento aceptable en listados y disponibilidad.
+
+Documentacion:
+[ ] README o documento con endpoints, roles, estados y variables.
+[ ] Diagrama o descripcion de la maquina de estados.
+[ ] Guia de despliegue/migracion y rollback.
+[ ] Registro de decisiones y supuestos.
+
+================================================================================
+20. QUE NO DEBES HACER
+================================================================================
+- No reemplazar el modulo de reservas existente ni borrar tablas de produccion.
+- No duplicar autenticacion, roles, subida de archivos o PDF si ya existen.
+- No usar synchronize=true en produccion.
+- No aceptar total, precio, estado, clienteId ni rol desde el cliente.
+- No confiar en el rol enviado en el body o en un header no firmado.
+- No devolver el hash de password ni seleccionarlo en listados.
+- No guardar contrasenas en texto plano.
+- No hardcodear JWT_SECRET, credenciales ni rutas absolutas.
+- No permitir solapamientos por una condicion de carrera.
+- No crear el detalle antes de aprobar el pago.
+- No permitir mas de un pago APROBADO o mas de un detalle por reserva.
+- No permitir cancelar una reserva ACEPTADA con este flujo.
+- No borrar archivos ya comprometidos si la transaccion hizo commit.
+- No servir archivos concatenando rutas sin validar path traversal.
+- No exponer nombres fisicos de archivos ni rutas internas.
+- No registrar tokens, passwords, comprobantes ni datos personales completos.
+- No devolver 500 por errores de validacion o conflictos esperados.
+- No mezclar nombres del sistema de referencia con los del destino.
+- No copiar el seed con caracteres corruptos ni contrasenas de produccion.
+- No declarar terminado sin pruebas y evidencia.
+
+================================================================================
+21. MEJORAS RECOMENDADAS (FUERA DE LA PARIDAD ESTRICTA)
+================================================================================
+Prioridad alta:
+1. Constraint de exclusion o lock para solapamientos concurrentes.
+2. Zona horaria de negocio configurable.
+3. Limpieza de archivos robusta (transaccion + almacenamiento).
+4. Paginacion y filtros en listados.
+5. Devolver 404 en vez de 403 para recursos ajenos (si el negocio lo acepta).
+6. No exponer codigos de reservas ajenas en disponibilidad.
+7. Content-Type/Disposition y Cache-Control en comprobantes.
+8. Auditoria de acciones sensibles.
+9. Rate limiting en login y subida.
+10. Tests de concurrencia en CI.
+
+Prioridad media:
+11. Excepciones de horario: feriados, mantenimiento, cierres.
+12. Duracion minima/maxima, buffer entre reservas, ventana maxima de reserva.
+13. Politica de cancelacion (plazo, penalidad, reembolso).
+14. Notificaciones (confirmacion, rechazo, recordatorio).
+15. Idempotency keys en creacion y verificacion.
+16. Almacenamiento en S3/MinIO con URLs firmadas.
+17. Antivirus/magic bytes en archivos.
+18. Refresh tokens, recuperacion de password, verificacion de email.
+19. Permisos granulares en lugar de solo dos roles.
+20. Soft delete y retencion de datos.
+21. Metricas, trazas y alertas.
+22. Documentacion OpenAPI generada y ejemplos.
+23. Seed idempotente y con datos realistas.
+24. Internacionalizacion de mensajes y moneda.
+25. Accesibilidad y diseno del PDF.
+
+Limitaciones conocidas de la referencia que el destino puede mejorar:
+- Sin paginacion en listados.
+- Disponibilidad requiere autenticacion.
+- No valida cancha inactiva en disponibilidad (solo la marca).
+- No valida solapamiento entre horarios de atencion.
+- No valida dias festivos ni excepciones.
+- No valida ventana maxima de anticipacion ni duracion minima.
+- No hay reembolsos ni conciliacion.
+- No hay notificaciones.
+- No hay auditoria formal (solo verificadoPor/En).
+- El seed tiene textos con encoding corrupto.
+- `comprobanteUrl` esta hardcodeada al prefijo /api/v1.
+- La referencia devuelve 403 tras cargar el recurso (filtra existencia).
+- El manejo de archivos en subida puede dejar inconsistencia si falla la
+  serializacion posterior al commit.
+- El listado de disponibilidad expone codigos de reservas de otros clientes.
+
+================================================================================
+22. ANEXOS: PSEUDOCODIGO DE LOS FLUJOS CRITICOS
+================================================================================
+22.1 Crear reserva
+```
+function crearReserva(usuario, dto):
+    fecha = parseFecha(dto.fecha)                 # 400 si invalida
+    si dto.fecha < hoyLocal(): 400
+    inicio = minutos(dto.horaInicio)
+    fin = minutos(dto.horaFin)
+    si inicio >= fin: 400
+
+    si dto.fecha == hoyLocal() y inicio <= minutosAhora(): 400
+
+    cancha = repoCancha.findConHorarios(dto.canchaId) or 404
+    si no cancha.activa: 400
+
+    dia = diaSemanaISO(fecha)
+    horariosDia = cancha.horarios.filter(h -> h.activo y h.dia == dia)
+    si no alguno(h -> inicio >= h.inicio y fin <= h.fin): 400
+
+    # ATOMICIDAD: lock o constraint de exclusion
+    begin transaction
+      lock(canchaId, fecha)
+      si existeSolapamiento(canchaId, fecha, inicio, fin,
+                            estados=[PENDIENTE_PAGO,PENDIENTE,ACEPTADO]):
+          409
+      duracion = fin - inicio
+      total = round2(cancha.precioHora * duracion / 60)
+      reserva = insert({
+        codigo: "RES-" + yyyymmdd + "-" + hex6(),
+        clienteId: usuario.id,
+        canchaId, fecha: dto.fecha, horaInicio, horaFin,
+        duracionMinutos: duracion,
+        precioHora: cancha.precioHora, total,
+        estado: PENDIENTE_PAGO
+      })
+    commit
+    return serializar(reserva con relaciones)
+```
+
+22.2 Subir comprobante
+```
+function subirComprobante(reservaId, usuario, archivo, dto):
+    si no archivo: 400
+    try:
+      begin transaction
+        reserva = findReservaForUpdate(reservaId) or 404
+        si reserva.clienteId != usuario.id: 403
+        si reserva.estado == PENDIENTE: 409
+        si reserva.estado not in [PENDIENTE_PAGO, RECHAZADO]: 409
+        update reserva set estado = PENDIENTE
+        pago = insert({
+          reservaId, monto: reserva.total,
+          comprobante: archivo.filename,
+          referencia: trim(dto.referencia) or null,
+          estado: PENDIENTE
+        })
+      commit
+      return serializar(pago con relaciones)
+    catch error:
+      si transaccion no confirmada: borrar archivo
+      throw error
+```
+
+22.3 Verificar pago
+```
+function verificarPago(pagoId, empleado, dto):
+    obs = trim(dto.observacion)
+    begin transaction
+      pago = findPagoForUpdate(pagoId) or 404
+      reserva = findReservaForUpdate(pago.reservaId) or 404
+      si pago.estado != PENDIENTE: 409
+      si reserva.estado != PENDIENTE: 409
+
+      updated = update pago
+        where id = pagoId and estado = PENDIENTE
+        set estado = dto.aprobado ? APROBADO : RECHAZADO,
+            observacion = dto.aprobado ? (obs or null)
+                                       : (obs or "Comprobante rechazado..."),
+            verificadoPorId = empleado.id,
+            verificadoEn = now()
+      si updated.affected == 0: 409
+
+      nuevo = dto.aprobado ? ACEPTADO : RECHAZADO
+      updatedReserva = update reserva
+        where id = reserva.id and estado = PENDIENTE
+        set estado = nuevo
+      si updatedReserva.affected == 0: 409 (rollback)
+
+      si dto.aprobado:
+        update pagos
+          where reservaId = reserva.id and estado = PENDIENTE
+                and id != pagoId
+          set estado = RECHAZADO,
+              observacion = "Cerrado al aprobarse otro comprobante",
+              verificadoPorId = empleado.id, verificadoEn = now()
+
+        detalle = insert({
+          codigo: "DET-" + yyyymmdd + "-" + hex6(),
+          reservaId: reserva.id,
+          clienteNombre: reserva.cliente.nombre,
+          clienteEmail: reserva.cliente.email,
+          canchaNombre: reserva.cancha.nombre,
+          fecha: reserva.fecha,
+          horaInicio: reserva.horaInicio,
+          horaFin: reserva.horaFin,
+          duracionMinutos: reserva.duracionMinutos,
+          precioHora: reserva.precioHora,
+          total: reserva.total,
+          generadoEn: now()
+        })
+    commit
+    return serializar(findPago(pagoId) con relaciones)
+```
+
+22.4 Cancelar reserva
+```
+function cancelar(reservaId, usuario):
+    begin transaction
+      reserva = findReservaForUpdate(reservaId) or 404
+      si usuario.rol != EMPLEADO y usuario.id != reserva.clienteId: 403
+      si reserva.estado not in [PENDIENTE_PAGO,PENDIENTE,RECHAZADO]: 400
+      update pagos
+        where reservaId = reserva.id and estado = PENDIENTE
+        set estado = RECHAZADO,
+            observacion = "Reserva cancelada por el cliente"
+      update reserva set estado = CANCELADO
+    commit
+    return serializar(findReserva(reservaId))
+```
+
+================================================================================
+23. FORMATO DEL INFORME FINAL QUE DEBES ENTREGAR
+================================================================================
+Al terminar, entrega un informe con:
+
+1. Resumen ejecutivo: que se implemento y que no.
+2. Tabla de mapeo final: concepto referencia -> implementacion destino.
+3. Archivos creados/modificados (rutas exactas).
+4. Migraciones creadas y como ejecutarlas/revertirlas.
+5. Endpoints implementados: metodo, ruta, acceso, estado.
+6. Decisiones de diseno y desviaciones respecto a este documento.
+7. Reglas de negocio implementadas y donde viven.
+8. Seguridad: autenticacion, roles, ownership, archivos, secretos.
+9. Concurrencia: mecanismo elegido y pruebas.
+10. Pruebas ejecutadas: comandos, resultados, cobertura relevante.
+11. Datos de prueba/seed y credenciales solo de desarrollo.
+12. Riesgos pendientes, limitaciones y preguntas abiertas.
+13. Checklist de aceptacion marcado.
+14. Proximos pasos recomendados.
+
+================================================================================
+24. GLOSARIO
+================================================================================
+- Cancha: espacio deportivo reservable.
+- Horario: ventana semanal recurrente en la que una cancha atiende.
+- Franja: intervalo concreto fecha + horaInicio + horaFin.
+- Reserva: compromiso de una franja para un cliente.
+- Pago: intento de pago asociado a una reserva, con comprobante.
+- Comprobante: archivo (imagen/PDF) que evidencia el pago.
+- Detalle: comprobante inmutable generado al aprobar el pago.
+- Ocupar: bloquear una franja para evitar otra reserva.
+- Solapamiento: dos rangos horarios que se cruzan en la misma cancha/fecha.
+- Lock pesimista: bloqueo de fila durante una transaccion.
+- Constraint de exclusion: restriccion de BD que impide rangos solapados.
+- Backfill: llenado de datos historicos en columnas/tablas nuevas.
+- Expandir/contraer: estrategia de migracion compatible hacia atras.
+
+================================================================================
+FIN DEL DOCUMENTO
+================================================================================

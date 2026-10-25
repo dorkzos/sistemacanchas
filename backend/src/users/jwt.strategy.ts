@@ -5,6 +5,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 
 import { UserEstado, UserRole } from './entities/user.entity';
+import { obtenerJwtSecret } from './jwt-secret.util';
 import { UsersService } from './users.service';
 
 /** Contenido que AuthService firma dentro del token. */
@@ -30,8 +31,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey:
-        configService.get<string>('JWT_SECRET') || 'secreto_super_seguro',
+      secretOrKey: obtenerJwtSecret(configService),
     });
   }
 
