@@ -8,6 +8,9 @@ BEGIN;
 -- Canchas
 -- ---------------------------------------------------------------------------
 ALTER TABLE cancha ADD COLUMN IF NOT EXISTS descripcion varchar(500);
+-- La foto de la cancha se agrego antes del modulo de reservas, pero algunas
+-- bases creadas con el esquema antiguo no tienen esta columna.
+ALTER TABLE cancha ADD COLUMN IF NOT EXISTS imagen_url text;
 ALTER TABLE cancha ALTER COLUMN precio_hora TYPE numeric(12,2);
 
 -- ---------------------------------------------------------------------------
