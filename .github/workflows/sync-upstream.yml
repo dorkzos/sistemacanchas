@@ -16,6 +16,9 @@ concurrency:
 jobs:
   sync:
     name: Sincronizar main con el repositorio original
+    # Este flujo puede existir en upstream, pero solo debe ejecutarse en el fork
+    # conectado a Vercel.
+    if: github.repository == 'EliasBeltran/sistemacanchas'
     runs-on: ubuntu-latest
 
     steps:
