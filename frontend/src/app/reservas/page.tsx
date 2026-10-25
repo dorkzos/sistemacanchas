@@ -392,7 +392,7 @@ export default function ReservasPage() {
 
   return (
     <main style={{ minHeight: "100vh", background: "#f8fafc" }}>
-      <header style={{ background: "#198754", color: "white", padding: "16px 32px", fontWeight: 700 }}>
+      <header style={{ background: "#0f5132", color: "white", padding: "16px 32px", fontWeight: 700 }}>
         Sistema de Reservas
       </header>
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: 32 }}>
