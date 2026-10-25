@@ -70,6 +70,7 @@ $frontend = Join-Path $root 'frontend'
 $schema = Join-Path $backend 'db\init\001_schema.sql'
 $paymentDeadlineMigration = Join-Path $backend 'db\migrations\002_payment_deadline.sql'
 $usersSoftDeleteMigration = Join-Path $backend 'db\migrations\003_users_soft_delete.sql'
+$reservationWorkflowMigration = Join-Path $backend 'db\migrations\004_reservation_workflow.sql'
 $seed = Join-Path $backend 'db\seed\001_demo_data.sql'
 $additionalDemoUsers = Join-Path $backend 'db\seed\002_usuarios_demo_adicionales.sql'
 $demoUserPhoneNormalization = Join-Path $backend 'db\seed\004_usuarios_demo_phone_numbers.sql'
@@ -257,13 +258,19 @@ try {
       if (-not (Test-Path -LiteralPath $usersSoftDeleteMigration)) {
         Stop-Setup 'Falta la migracion idempotente del borrado logico de usuarios.'
       }
+      if (-not (Test-Path -LiteralPath $reservationWorkflowMigration)) {
+        Stop-Setup 'Falta la migracion idempotente del flujo de reservas y comprobantes.'
+      }
       $deadlineColumn = & $psql @existingConnection '-d' $dbName '-tAc' "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'reserva' AND column_name = 'fecha_limite_pago')"
       if ($LASTEXITCODE -ne 0) { Stop-Setup 'No se pudo comprobar la version del esquema de pagos.' }
       $usersDeletedAtColumn = & $psql @existingConnection '-d' $dbName '-tAc' "SELECT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'deleted_at')"
       if ($LASTEXITCODE -ne 0) { Stop-Setup 'No se pudo comprobar la version del esquema de usuarios.' }
+      $reservationWorkflowReady = & $psql @existingConnection '-d' $dbName '-tAc' "SELECT (EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'reserva' AND column_name = 'codigo') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'reserva' AND column_name = 'fecha') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'detalle_reserva' AND column_name = 'precio_hora') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'detalle_reserva' AND column_name = 'duracion_minutos') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pago' AND column_name = 'comprobante') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pago' AND column_name = 'created_at') AND to_regclass('public.constancia_reserva') IS NOT NULL)"
+      if ($LASTEXITCODE -ne 0) { Stop-Setup 'No se pudo comprobar la version del esquema de reservas.' }
       $needsDeadlineMigration = ($deadlineColumn | Out-String).Trim() -ne 't'
       $needsUsersSoftDeleteMigration = ($usersDeletedAtColumn | Out-String).Trim() -ne 't'
-      if ($needsDeadlineMigration -or $needsUsersSoftDeleteMigration) {
+      $needsReservationWorkflowMigration = ($reservationWorkflowReady | Out-String).Trim() -ne 't'
+      if ($needsDeadlineMigration -or $needsUsersSoftDeleteMigration -or $needsReservationWorkflowMigration) {
         $migrationAdmin = Read-Host 'Usuario administrador de PostgreSQL para aplicar la migracion (Enter para postgres)'
         if ([string]::IsNullOrWhiteSpace($migrationAdmin)) { $migrationAdmin = 'postgres' }
         if ($migrationAdmin -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') {
@@ -283,6 +290,12 @@ try {
           if ($needsUsersSoftDeleteMigration) {
             Invoke-Checked $psql ($migrationConnection + @('-v', 'ON_ERROR_STOP=1', '-d', $dbName, '-f', $usersSoftDeleteMigration))
           }
+          if ($needsReservationWorkflowMigration) {
+            Invoke-Checked $psql ($migrationConnection + @('-v', 'ON_ERROR_STOP=1', '-d', $dbName, '-f', $reservationWorkflowMigration))
+          }
+          $quotedAppUser = '"' + $dbUser.Replace('"', '""') + '"'
+          $grantExistingAppSql = "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO $quotedAppUser; GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO $quotedAppUser;"
+          Invoke-Checked $psql ($migrationConnection + @('-v', 'ON_ERROR_STOP=1', '-d', $dbName, '-c', $grantExistingAppSql))
         } finally {
           $env:PGPASSWORD = $dbPassword
         }
@@ -302,9 +315,9 @@ try {
     } finally {
       Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
     }
-    Write-Host 'La configuracion existente conecta correctamente y contiene las doce tablas requeridas. Se aplicaron las semillas de usuarios de prueba sin reemplazar las demas filas.' -ForegroundColor Green
+    Write-Host 'La configuracion existente conecta correctamente y contiene las tablas base requeridas. Se aplicaron las semillas de usuarios de prueba sin reemplazar las demas filas.' -ForegroundColor Green
   } else {
-    if (-not (Test-Path -LiteralPath $schema) -or -not (Test-Path -LiteralPath $paymentDeadlineMigration) -or -not (Test-Path -LiteralPath $usersSoftDeleteMigration) -or -not (Test-Path -LiteralPath $seed) -or -not (Test-Path -LiteralPath $additionalDemoUsers) -or -not (Test-Path -LiteralPath $demoUserPhoneNormalization) -or -not (Test-Path -LiteralPath $originalUsers)) {
+    if (-not (Test-Path -LiteralPath $schema) -or -not (Test-Path -LiteralPath $paymentDeadlineMigration) -or -not (Test-Path -LiteralPath $usersSoftDeleteMigration) -or -not (Test-Path -LiteralPath $reservationWorkflowMigration) -or -not (Test-Path -LiteralPath $seed) -or -not (Test-Path -LiteralPath $additionalDemoUsers) -or -not (Test-Path -LiteralPath $demoUserPhoneNormalization) -or -not (Test-Path -LiteralPath $originalUsers)) {
       Stop-Setup 'Faltan el esquema SQL o los datos de demostracion incluidos con el sistema.'
     }
 
@@ -331,7 +344,7 @@ try {
         Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $schema))
         Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $seed))
       } else {
-        Write-Host 'La base canchas_db ya existe; verificando las doce tablas requeridas. No se volvera a cargar el seed general sobre datos existentes.'
+        Write-Host 'La base canchas_db ya existe; verificando las tablas base requeridas. No se volvera a cargar el seed general sobre datos existentes.'
         $tableQuery = "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
         $tableOutput = & $psql @connection '-d' 'canchas_db' '-tAc' $tableQuery
         if ($LASTEXITCODE -ne 0) { Stop-Setup 'No se pudo inspeccionar canchas_db.' }
@@ -343,6 +356,7 @@ try {
       }
       Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $paymentDeadlineMigration))
       Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $usersSoftDeleteMigration))
+      Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $reservationWorkflowMigration))
       Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $additionalDemoUsers))
       Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $demoUserPhoneNormalization))
       Invoke-Checked $psql ($connection + @('-v', 'ON_ERROR_STOP=1', '-d', 'canchas_db', '-f', $originalUsers))
@@ -370,6 +384,9 @@ try {
       $envText = @(
         'PORT=3000',
         'FRONTEND_URL=http://127.0.0.1:3001,http://localhost:3001',
+        'API_PREFIX=api',
+        'BUSINESS_TIMEZONE=America/La_Paz',
+        'MAX_UPLOAD_MB=5',
         'DB_HOST=127.0.0.1',
         'DB_PORT=5432',
         ('DB_USERNAME=' + $appRole),

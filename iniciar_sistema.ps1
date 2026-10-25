@@ -161,6 +161,10 @@ try {
   if ($LASTEXITCODE -ne 0 -or ($usersDeletedAtColumn | Out-String).Trim() -ne 't') {
     Fail 'La base requiere la migracion de borrado logico de usuarios. Ejecuta instalar_dependencias.bat para aplicarla sin eliminar filas.'
   }
+  $reservationWorkflowReady = & $psql @dbArgs '-d' $dbName '-tAc' "SELECT (EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'reserva' AND column_name = 'codigo') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'reserva' AND column_name = 'fecha') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'detalle_reserva' AND column_name = 'precio_hora') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'detalle_reserva' AND column_name = 'duracion_minutos') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pago' AND column_name = 'comprobante') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'pago' AND column_name = 'created_at') AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'horario' AND column_name = 'dia_semana') AND to_regclass('public.constancia_reserva') IS NOT NULL)"
+  if ($LASTEXITCODE -ne 0 -or ($reservationWorkflowReady | Out-String).Trim() -ne 't') {
+    Fail 'La base requiere la migracion del flujo de reservas, comprobantes y constancias. Ejecuta instalar_dependencias.bat para aplicarla sin eliminar filas.'
+  }
 } finally {
   Remove-Item Env:PGPASSWORD -ErrorAction SilentlyContinue
 }

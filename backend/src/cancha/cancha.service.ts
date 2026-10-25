@@ -21,6 +21,7 @@ import {
 export type CanchaCatalogoPublico = {
   cod_cancha: number;
   nombre: string;
+  descripcion: string | null;
   tipo: string;
   superficie: string;
   precio_hora: number;
@@ -40,33 +41,46 @@ export class CanchaService {
 
   // R-1: Registro de canchas
   async create(dto: CreateCanchaDto): Promise<Cancha> {
+    const nombreCancha = dto.nombreCancha.trim();
+    if (!nombreCancha) {
+      throw new BadRequestException(
+        'El nombre de la cancha es obligatorio.',
+      );
+    }
     const existente = await this.canchaRepo.findOne({
-      where: { nombreCancha: dto.nombreCancha },
+      where: { nombreCancha },
     });
     if (existente) {
       // Flujo alternativo: "Identificador de cancha repetido"
       throw new ConflictException(
-        `Ya existe una cancha registrada con el nombre "${dto.nombreCancha}"`,
+        `Ya existe una cancha registrada con el nombre "${nombreCancha}"`,
       );
     }
 
     const cancha = this.canchaRepo.create({
       ...dto,
+      nombreCancha,
+      descripcion: dto.descripcion?.trim() || null,
       cubierta: dto.cubierta ?? 'NO',
       estado: (dto.estado as EstadoCancha) ?? EstadoCancha.DISPONIBLE,
     });
     return this.canchaRepo.save(cancha);
   }
 
-  // RF-4 / RC-08: Consulta de canchas (uso interno: admin/empleado)
+  // RF-4 / RC-08: Consulta de canchas (cualquier usuario autenticado)
   async findAll(filtro?: FiltroCanchaDto): Promise<Cancha[]> {
     const where = filtro?.tipoCancha
       ? { tipoCancha: filtro.tipoCancha }
       : {};
-    return this.canchaRepo.find({
+    const canchas = await this.canchaRepo.find({
       where,
       relations: { disponibilidades: { horario: true } },
+      order: { nombreCancha: 'ASC' },
     });
+    for (const cancha of canchas) {
+      this.ordenarHorarios(cancha);
+    }
+    return canchas;
   }
 
   // RF-7: Consulta para el cliente -> solo canchas habilitadas (Disponible)
@@ -75,7 +89,10 @@ export class CanchaService {
       .createQueryBuilder('cancha')
       .leftJoinAndSelect('cancha.disponibilidades', 'disponibilidad')
       .leftJoinAndSelect('disponibilidad.horario', 'horario')
-      .where('cancha.estado = :estado', { estado: EstadoCancha.DISPONIBLE });
+      .where('cancha.estado = :estado', { estado: EstadoCancha.DISPONIBLE })
+      .orderBy('cancha.nombreCancha', 'ASC')
+      .addOrderBy('horario.diaSemana', 'ASC')
+      .addOrderBy('horario.horaInicio', 'ASC');
 
     if (filtro?.tipoCancha) {
       query.andWhere('cancha.tipoCancha = :tipo', { tipo: filtro.tipoCancha });
@@ -90,6 +107,7 @@ export class CanchaService {
       select: {
         codCancha: true,
         nombreCancha: true,
+        descripcion: true,
         tipoCancha: true,
         tipoSuelo: true,
         precioHora: true,
@@ -103,6 +121,7 @@ export class CanchaService {
     return canchas.map((cancha) => ({
       cod_cancha: cancha.codCancha,
       nombre: cancha.nombreCancha ?? '',
+      descripcion: cancha.descripcion ?? null,
       tipo: cancha.tipoCancha ?? '',
       superficie: cancha.tipoSuelo ?? '',
       precio_hora: Number.isFinite(Number(cancha.precioHora)) ? Number(cancha.precioHora) : 0,
@@ -121,25 +140,38 @@ export class CanchaService {
       // Flujo alternativo: "Cancha no encontrada"
       throw new NotFoundException(`No se encontró la cancha con código ${codCancha}`);
     }
+    this.ordenarHorarios(cancha);
     return cancha;
   }
 
   // RF-2: Modificación de canchas
   async update(codCancha: number, dto: UpdateCanchaDto): Promise<Cancha> {
     const cancha = await this.findOne(codCancha);
+    const nombreCancha =
+      dto.nombreCancha !== undefined ? dto.nombreCancha.trim() : undefined;
+    if (dto.nombreCancha !== undefined && !nombreCancha) {
+      throw new BadRequestException(
+        'El nombre de la cancha es obligatorio.',
+      );
+    }
 
-    if (dto.nombreCancha && dto.nombreCancha !== cancha.nombreCancha) {
+    if (nombreCancha && nombreCancha !== cancha.nombreCancha) {
       const duplicada = await this.canchaRepo.findOne({
-        where: { nombreCancha: dto.nombreCancha },
+        where: { nombreCancha },
       });
       if (duplicada) {
         throw new ConflictException(
-          `Ya existe una cancha registrada con el nombre "${dto.nombreCancha}"`,
+          `Ya existe una cancha registrada con el nombre "${nombreCancha}"`,
         );
       }
     }
 
-    Object.assign(cancha, dto);
+    Object.assign(cancha, dto, {
+      ...(nombreCancha !== undefined ? { nombreCancha } : {}),
+      ...(dto.descripcion !== undefined
+        ? { descripcion: dto.descripcion?.trim() || null }
+        : {}),
+    });
     return this.canchaRepo.save(cancha);
   }
 
@@ -171,6 +203,17 @@ export class CanchaService {
   async estaDisponible(codCancha: number): Promise<boolean> {
     const cancha = await this.findOne(codCancha);
     return cancha.estado === EstadoCancha.DISPONIBLE;
+  }
+
+  private ordenarHorarios(cancha: Cancha): void {
+    cancha.disponibilidades?.sort((a, b) => {
+      const diaA = a.horario?.diaSemana ?? 0;
+      const diaB = b.horario?.diaSemana ?? 0;
+      if (diaA !== diaB) return diaA - diaB;
+      return String(a.horario?.horaInicio ?? '').localeCompare(
+        String(b.horario?.horaInicio ?? ''),
+      );
+    });
   }
 
   // Punto de integración con el futuro módulo de Reservas (RC-10).

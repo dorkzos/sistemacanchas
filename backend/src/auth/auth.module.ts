@@ -11,6 +11,7 @@ import { JwtStrategy } from '../users/jwt.strategy';
 import { LocalStrategy } from '../users/local.strategy';
 import { MailModule } from '../mail/mail.module';
 import { UsersModule } from '../users/users.module';
+import { obtenerJwtSecret } from '../users/jwt-secret.util';
 
 /**
  * RF03: módulo de autenticación.
@@ -34,8 +35,7 @@ import { UsersModule } from '../users/users.module';
       imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
-        secret:
-          configService.get<string>('JWT_SECRET') || 'secreto_super_seguro',
+        secret: obtenerJwtSecret(configService),
         signOptions: {
           expiresIn: configService.get<StringValue>('JWT_EXPIRES_IN') ?? '1d',
         },

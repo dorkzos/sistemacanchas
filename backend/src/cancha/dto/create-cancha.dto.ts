@@ -14,6 +14,11 @@ export class CreateCanchaDto {
   @MaxLength(100)
   nombreCancha: string;
 
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  descripcion?: string | null;
+
   @IsString()
   @IsNotEmpty({ message: 'El tipo de cancha es obligatorio' })
   @MaxLength(50)
@@ -25,7 +30,7 @@ export class CreateCanchaDto {
   tipoSuelo: string;
 
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0, { message: 'El precio por hora no puede ser negativo' })
+  @Min(0.01, { message: 'El precio por hora debe ser mayor que cero' })
   precioHora: number;
 
   @IsOptional()

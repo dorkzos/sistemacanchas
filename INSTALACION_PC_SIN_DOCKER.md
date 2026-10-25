@@ -24,7 +24,7 @@ Para una instalación nueva en Windows 10/11 de 64 bits, copia la carpeta comple
 
 El instalador crea una contraseña aleatoria para una cuenta de base de datos de la aplicación y la guarda en `backend/.env`. El usuario administrador de PostgreSQL solo se usa para preparar la base; no se confunde con las cuentas de la aplicación. La instalación agrega las 34 cuentas originales de prueba y seis cuentas sintéticas, descritas en `USUARIOS_DEMO.txt`; el seed general de reservas y pagos solo se carga cuando se crea una base nueva. El registro del instalador se guarda en `%TEMP%`.
 
-Si ya existe `backend/.env`, sus valores se conservan y el instalador prueba la conexión local y comprueba que estén las doce tablas esperadas. Si faltan columnas nuevas, solicita usuario y contraseña de un administrador de PostgreSQL en una entrada oculta y aplica solo las migraciones idempotentes necesarias: `002_payment_deadline.sql` agrega el vencimiento y su índice; `003_users_soft_delete.sql` habilita el borrado lógico de usuarios. Ambas conservan las filas existentes. No vuelve a cargar el seed general y agrega de forma idempotente las cuentas internas de prueba y los teléfonos ficticios únicos de las seis cuentas sintéticas. Las reservas anteriores que no tienen vencimiento conservan ese dato como `NULL`; las reservas nuevas vencen 15 minutos después de su creación. Si la configuración copiada desde otra computadora no conecta, no la modifica ni ejecuta seeds: respáldala y renómbrala fuera de `backend` solo después de confirmar que la base de destino no contiene datos que debas conservar, y vuelve a ejecutar el BAT para preparar la configuración local. Si detecta tablas faltantes, un PostgreSQL distinto o el puerto 5432 ocupado por un servicio que no identifica, se detiene sin borrar datos. En caso de error, entrega el registro indicado y corrige esa condición antes de volver a ejecutarlo.
+Si ya existe `backend/.env`, sus valores se conservan y el instalador prueba la conexión local y comprueba que estén las doce tablas esperadas. Si faltan columnas nuevas, solicita usuario y contraseña de un administrador de PostgreSQL en una entrada oculta y aplica solo las migraciones idempotentes necesarias: `002_payment_deadline.sql` agrega el vencimiento y su índice; `003_users_soft_delete.sql` habilita el borrado lógico de usuarios; `004_reservation_workflow.sql` agrega códigos públicos, fechas de negocio, totales, comprobantes, verificación y la constancia inmutable de reservas aceptadas. Las tres conservan las filas existentes. No vuelve a cargar el seed general y agrega de forma idempotente las cuentas internas de prueba y los teléfonos ficticios únicos de las seis cuentas sintéticas. Las reservas anteriores que no tienen vencimiento conservan ese dato como `NULL`; las reservas nuevas vencen 15 minutos después de su creación. Si la configuración copiada desde otra computadora no conecta, no la modifica ni ejecuta seeds: respáldala y renómbrala fuera de `backend` solo después de confirmar que la base de destino no contiene datos que debas conservar, y vuelve a ejecutar el BAT para preparar la configuración local. Si detecta tablas faltantes, un PostgreSQL distinto o el puerto 5432 ocupado por un servicio que no identifica, se detiene sin borrar datos. En caso de error, entrega el registro indicado y corrige esa condición antes de volver a ejecutarlo.
 
 Este procedimiento requiere Internet para descargar Node 24 cuando no esté instalado, para WinGet cuando PostgreSQL 16 falte y para npm. LibreOffice no es requisito para ejecutar la aplicación. El envío real de correos requiere además configurar SMTP según la sección 4.
 
@@ -58,6 +58,8 @@ sistema-integrado\
   backend\
     db\init\001_schema.sql
     db\migrations\002_payment_deadline.sql
+    db\migrations\003_users_soft_delete.sql
+    db\migrations\004_reservation_workflow.sql
     db\seed\001_demo_data.sql
     package.json
     package-lock.json
@@ -94,15 +96,17 @@ Crear la base de datos. Si ya existe, se puede continuar con el siguiente paso:
 createdb -U postgres -h localhost -p 5432 canchas_db
 ```
 
-Aplicar el esquema y luego los datos de demostración:
+Aplicar el esquema, los datos de demostración y, al final, todas las migraciones idempotentes:
 
 ```powershell
 psql -U postgres -h localhost -p 5432 -d canchas_db -f .\backend\db\init\001_schema.sql
-psql -U postgres -h localhost -p 5432 -d canchas_db -f .\backend\db\migrations\002_payment_deadline.sql
 psql -U postgres -h localhost -p 5432 -d canchas_db -f .\backend\db\seed\001_demo_data.sql
+psql -U postgres -h localhost -p 5432 -d canchas_db -f .\backend\db\migrations\002_payment_deadline.sql
+psql -U postgres -h localhost -p 5432 -d canchas_db -f .\backend\db\migrations\003_users_soft_delete.sql
+psql -U postgres -h localhost -p 5432 -d canchas_db -f .\backend\db\migrations\004_reservation_workflow.sql
 ```
 
-El esquema crea las tablas y la extensión `pgcrypto`. El seed es únicamente para desarrollo y demostración; no debe cargarse en producción.
+El esquema crea las tablas y la extensión `pgcrypto`. La migración `004` debe ejecutarse después del seed para completar los datos heredados de demostración. El seed es únicamente para desarrollo y demostración; no debe cargarse en producción.
 
 ## 4. Configurar el backend
 
@@ -118,6 +122,9 @@ Dejarlo con esta estructura y sustituir los valores entre `<...>`:
 ```dotenv
 PORT=3000
 FRONTEND_URL=http://127.0.0.1:3001,http://localhost:3001
+API_PREFIX=api
+BUSINESS_TIMEZONE=America/La_Paz
+MAX_UPLOAD_MB=5
 DB_HOST=localhost
 DB_PORT=5432
 DB_USERNAME=postgres

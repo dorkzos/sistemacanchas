@@ -16,8 +16,10 @@ export default function LoginPage() {
     event.preventDefault(); setLoading(true); setError("");
     try {
       const result = await AuthService.login(correo, password);
+      const token = result.token ?? result.accessToken;
+      if (!token) throw new Error('El servidor no devolvió una sesión válida.');
       if (typeof window !== 'undefined') {
-        window.localStorage.setItem('access_token', result.token);
+        window.localStorage.setItem('access_token', token);
         window.localStorage.setItem('usuario', JSON.stringify(result.usuario));
       }
       router.push('/portal');
