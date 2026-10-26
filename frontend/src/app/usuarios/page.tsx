@@ -15,7 +15,9 @@ type Usuario = {
   nombres?: string;
   apellido_paterno?: string;
   apellido_materno?: string;
+  fecha_nacimiento?: string;
   correo?: string;
+  celular?: string;
   rol?: string;
   estado?: string;
   /* Fecha/hora en que el usuario fue dado de baja (soft-delet). */
@@ -77,7 +79,9 @@ export default function UsuariosPage() {
         : await UsuariosService.listar();
       const filtrado = vista === "bloqueados"
         ? data.filter((u) => typeof u.estado === "string" && u.estado.toLowerCase() === "bloqueado")
-        : data;
+        : vista === "activos"
+          ? data.filter((u) => String(u.estado ?? "").toLowerCase() !== "bloqueado")
+          : data;
       setUsuarios((filtrado ?? []) as Usuario[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error desconocido");
@@ -121,9 +125,11 @@ export default function UsuariosPage() {
       apellido_paterno: usuario.apellido_paterno ?? "",
       apellido_materno: usuario.apellido_materno ?? "",
       correo: usuario.correo ?? "",
-      fecha_nacimiento: "",
+      fecha_nacimiento: usuario.fecha_nacimiento?.slice(0, 10) ?? "",
       password: "",
       rol: (usuario.rol as Rol) ?? "CLIENTE",
+      celular: usuario.celular ?? "",
+      celular_emergencia: "",
     });
   };
 
@@ -137,8 +143,10 @@ export default function UsuariosPage() {
     setError("");
     setMensaje("");
     try {
+      const datos: Record<string, unknown> = { ...form };
+      if (!form.password.trim()) delete datos.password;
       if (editingId) {
-        await UsuariosService.actualizar(editingId, form);
+        await UsuariosService.actualizar(editingId, datos);
         setMensaje("Usuario actualizado correctamente");
       } else {
         await UsuariosService.crear(form);
