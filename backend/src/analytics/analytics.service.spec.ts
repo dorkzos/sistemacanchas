@@ -17,11 +17,18 @@ describe('AnalyticsService', () => {
       .mockResolvedValueOnce([{ total: 12 }])
       .mockResolvedValueOnce([{ total: 4 }])
       .mockResolvedValueOnce([{ total: 8 }])
-      .mockResolvedValueOnce([{ total: '275.50' }]);
+      .mockResolvedValueOnce([{ total: '275.50' }])
+      .mockResolvedValueOnce([{ total: '5' }])
+      .mockResolvedValueOnce([{ total: '180.00' }])
+      .mockResolvedValueOnce([{ total: '2' }])
+      .mockResolvedValueOnce([{ total: '4', aprobados: '3' }]);
 
     const resultado = await service.dashboard(rango);
 
     expect(resultado.indicadores.ingresos).toBe(275.5);
+    expect(resultado.comparacion.reservas.variacionPorcentual).toBe(60);
+    expect(resultado.tasas.cancelacion).toBe(20);
+    expect(resultado.tasas.aprobacionPagos).toBe(75);
     expect(query.mock.calls[3][0]).toContain("p.estado = 'APROBADO'");
     expect(query.mock.calls[3][0]).toContain('p.fecha_pago::date BETWEEN');
   });
