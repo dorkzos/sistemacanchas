@@ -526,9 +526,13 @@ export const EventosService = {
 export const NotificacionesService = {
   async listar<T = ApiRecord>(): Promise<T[]> {
     const data = await solicitar<unknown>(`${API_URL}/notificaciones`, tokenRequestOptions({ cache: 'no-store' }), 'No se pudieron cargar las notificaciones');
-    return rows<T>(data);
+    return objectRows(data).map((item) => ({
+      ...item,
+      id_notificacion: String(item.idNotificacion ?? item.id_notificacion ?? ''),
+      created_at: item.createdAt ?? item.created_at ?? null,
+    })) as T[];
   },
-  async marcarLeida(id: number) {
+  async marcarLeida(id: string | number) {
     return solicitar(`${API_URL}/notificaciones/${id}/leida`, tokenRequestOptions({ method: 'PATCH' }), 'No se pudo actualizar la notificación');
   },
 };

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { NotificacionesService } from "@/services/api";
 
-type Notificacion = { id_notificacion: number; tipo?: string; mensaje?: string; leida?: boolean; created_at?: string };
+type Notificacion = { id_notificacion: string; tipo?: string; mensaje?: string; leida?: boolean; created_at?: string };
 
 export default function NotificacionesPage() {
   const router = useRouter();
@@ -25,7 +25,7 @@ export default function NotificacionesPage() {
     cargar();
   }, [router]);
 
-  async function marcar(id: number) {
+  async function marcar(id: string) {
     try { await NotificacionesService.marcarLeida(id); await cargar(); }
     catch (err: unknown) { setError(err instanceof Error ? err.message : "No se pudo actualizar la notificación."); }
   }

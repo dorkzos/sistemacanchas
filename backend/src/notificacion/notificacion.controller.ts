@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Patch, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, ParseIntPipe, Patch, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard } from '../users/jwt-auth.guard';
 import { NotificacionService } from './notificacion.service';
@@ -14,5 +14,5 @@ export class NotificacionController {
   findMine(@Req() req: RequestWithUser) { return this.service.findMine(req.user!.id); }
 
   @Patch(':id/leida')
-  markRead(@Param('id') id: string, @Req() req: RequestWithUser) { return this.service.markRead(id, req.user!.id); }
+  markRead(@Param('id', ParseIntPipe) id: number, @Req() req: RequestWithUser) { return this.service.markRead(String(id), req.user!.id); }
 }
