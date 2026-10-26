@@ -169,6 +169,7 @@ function crearManager(opciones: {
       }
       return entity;
     }),
+    update: jest.fn().mockResolvedValue({ affected: 1 }),
     getRepository: jest.fn((entity: unknown) => {
       if (entity === Pago) {
         return {
@@ -524,10 +525,12 @@ describe('PagoService', () => {
         estado: PagoEstado.PENDIENTE,
       }),
     );
-    expect(transaccion.manager.save).toHaveBeenCalledWith(
+    expect(transaccion.manager.update).toHaveBeenCalledWith(
+      Reserva,
+      { id_reserva: 1 },
       expect.objectContaining({
-        id_reserva: 1,
         estado: EstadoReserva.PENDIENTE,
+        fecha_limite_pago: null,
       }),
     );
     expect(resultado.estado).toBe(PagoEstado.PENDIENTE);

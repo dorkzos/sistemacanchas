@@ -438,7 +438,18 @@ export class PagoService {
         );
         completa.estado = EstadoReserva.PENDIENTE;
         completa.fecha_limite_pago = null;
-        await manager.save(completa);
+        // No guardar el grafo completo de la reserva: `pagos` fue cargado antes
+        // de crear el nuevo registro y TypeORM puede interpretar que el pago
+        // recién insertado fue removido de la relación, intentando dejar
+        // id_reserva en NULL. Actualizamos solo las columnas modificadas.
+        await manager.update(
+          Reserva,
+          { id_reserva: completa.id_reserva },
+          {
+            estado: EstadoReserva.PENDIENTE,
+            fecha_limite_pago: null,
+          },
+        );
 
         return this.cargarPagoCompleto(creado.id_pago, manager);
       });
