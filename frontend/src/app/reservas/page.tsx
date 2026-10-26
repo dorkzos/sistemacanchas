@@ -124,6 +124,7 @@ export default function ReservasPage() {
     horaInicio: "",
     horaFin: "",
   });
+  const [duracionHoras, setDuracionHoras] = useState(1);
   const solicitudDisponibilidad = useRef(0);
 
   const hoy = fechaHoyBolivia();
@@ -136,17 +137,25 @@ export default function ReservasPage() {
     () => construirOpcionesHorario(disponibilidad, form.fecha, hoy, minutosAhoraBolivia()),
     [disponibilidad, form.fecha, hoy],
   );
-  const slots = useMemo(
-    () => opcionesHorario.filter((opcion) => opcion.duracionMinutos === 60),
-    [opcionesHorario],
-  );
   const opcionesInicio = useMemo(
-    () => Array.from(new Set(opcionesHorario.map((opcion) => opcion.inicio))),
-    [opcionesHorario],
+    () =>
+      Array.from(
+        new Set(
+          opcionesHorario
+            .filter((opcion) => opcion.duracionMinutos === duracionHoras * 60)
+            .map((opcion) => opcion.inicio),
+        ),
+      ),
+    [opcionesHorario, duracionHoras],
   );
   const opcionesFin = useMemo(
-    () => opcionesHorario.filter((opcion) => opcion.inicio === form.horaInicio),
-    [opcionesHorario, form.horaInicio],
+    () =>
+      opcionesHorario.filter(
+        (opcion) =>
+          opcion.inicio === form.horaInicio &&
+          opcion.duracionMinutos === duracionHoras * 60,
+      ),
+    [opcionesHorario, form.horaInicio, duracionHoras],
   );
   const rangoSeleccionado = useMemo(
     () => opcionesFin.find((opcion) => opcion.fin === form.horaFin) ?? null,
@@ -230,9 +239,16 @@ export default function ReservasPage() {
           const actualValido =
             actual.horaInicio &&
             actual.horaFin &&
-            disponibles.some((opcion) => opcion.inicio === actual.horaInicio && opcion.fin === actual.horaFin);
+            disponibles.some(
+              (opcion) =>
+                opcion.inicio === actual.horaInicio &&
+                opcion.fin === actual.horaFin &&
+                opcion.duracionMinutos === duracionHoras * 60,
+            );
           if (actualValido) return actual;
-          const primero = disponibles[0];
+          const primero = disponibles.find(
+            (opcion) => opcion.duracionMinutos === duracionHoras * 60,
+          );
           return { ...actual, horaInicio: primero?.inicio ?? "", horaFin: primero?.fin ?? "" };
         });
       })
@@ -245,7 +261,7 @@ export default function ReservasPage() {
       .finally(() => {
         if (solicitud === solicitudDisponibilidad.current) setCargandoDisponibilidad(false);
       });
-  }, [form.canchaId, form.fecha, hoy]);
+  }, [form.canchaId, form.fecha, hoy, duracionHoras]);
 
   async function crearReserva(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -453,7 +469,11 @@ export default function ReservasPage() {
                   value={form.horaInicio}
                   onChange={(event) => {
                     const horaInicio = event.target.value;
-                    const primeraOpcion = opcionesHorario.find((opcion) => opcion.inicio === horaInicio);
+                    const primeraOpcion = opcionesHorario.find(
+                      (opcion) =>
+                        opcion.inicio === horaInicio &&
+                        opcion.duracionMinutos === duracionHoras * 60,
+                    );
                     setForm((actual) => ({ ...actual, horaInicio, horaFin: primeraOpcion?.fin ?? "" }));
                   }}
                   required
@@ -469,25 +489,38 @@ export default function ReservasPage() {
                 </select>
               </label>
               <label style={{ color: "#365b47", fontSize: 13 }}>
-                Hora de fin
+                Duración
                 <select
-                  value={form.horaFin}
-                  onChange={(event) => setForm((actual) => ({ ...actual, horaFin: event.target.value }))}
+                  value={duracionHoras}
+                  onChange={(event) => {
+                    const nuevaDuracion = Number(event.target.value);
+                    setDuracionHoras(nuevaDuracion);
+                    setForm((actual) => {
+                      const primeraOpcion = opcionesHorario.find(
+                        (opcion) =>
+                          opcion.inicio === actual.horaInicio &&
+                          opcion.duracionMinutos === nuevaDuracion * 60,
+                      );
+                      return {
+                        ...actual,
+                        horaFin: primeraOpcion?.fin ?? "",
+                      };
+                    });
+                  }}
                   required
-                  disabled={!form.horaInicio || opcionesFin.length === 0}
+                  disabled={cargandoDisponibilidad || opcionesInicio.length === 0}
                   style={inputStyle}
                 >
-                  <option value="">{opcionesFin.length === 0 ? "Sin opciones" : "Selecciona…"}</option>
-                  {opcionesFin.map((opcion) => (
-                    <option key={`${opcion.inicio}-${opcion.fin}`} value={opcion.fin}>
-                      {opcion.fin} ({etiquetaDuracion(opcion.duracionMinutos)})
+                  {[1, 2, 3, 4].map((horas) => (
+                    <option key={horas} value={horas}>
+                      {etiquetaDuracion(horas * 60)}
                     </option>
                   ))}
                 </select>
               </label>
               <div style={{ color: "#365b47", fontSize: 13 }}>
-                <span style={{ display: "block", color: "#64748b" }}>Duración</span>
-                <strong style={{ fontSize: 18 }}>{duracion} min</strong>
+                <span style={{ display: "block", color: "#64748b" }}>Hora de fin</span>
+                <strong style={{ fontSize: 18 }}>{form.horaFin || "—"}</strong>
               </div>
               <div style={{ color: "#365b47", fontSize: 13 }}>
                 <span style={{ display: "block", color: "#64748b" }}>Total estimado</span>
@@ -517,9 +550,13 @@ export default function ReservasPage() {
                     <p style={{ color: "#9a3412", margin: 0 }}>No hay horarios disponibles entre las 08:00 y las 20:00 para esta fecha. Puedes elegir otro día u otra cancha.</p>
                   ) : (
                     <div>
-                      <p style={{ margin: "0 0 8px", color: "#475569", fontSize: 13 }}>Atajos de 1 hora (opcional; arriba puedes elegir hasta 4 horas):</p>
+                      <p style={{ margin: "0 0 8px", color: "#475569", fontSize: 13 }}>
+                        Horarios disponibles para {etiquetaDuracion(duracionHoras * 60)}:
+                      </p>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                        {slots.map((slot) => {
+                        {opcionesHorario
+                          .filter((slot) => slot.duracionMinutos === duracionHoras * 60)
+                          .map((slot) => {
                           const activo = form.horaInicio === slot.inicio && form.horaFin === slot.fin;
                           return (
                             <button
@@ -531,7 +568,7 @@ export default function ReservasPage() {
                               {slot.inicio}–{slot.fin}
                             </button>
                           );
-                        })}
+                          })}
                       </div>
                     </div>
                   )}
