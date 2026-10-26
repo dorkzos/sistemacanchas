@@ -252,10 +252,15 @@ export default function ReservasPage() {
     );
     if (actual) return;
     const primero = opcionesDuracion[0];
+    const siguienteHoraInicio = primero?.inicio ?? "";
+    const siguienteHoraFin = primero?.fin ?? "";
+    if (form.horaInicio === siguienteHoraInicio && form.horaFin === siguienteHoraFin) {
+      return;
+    }
     setForm((actualForm) => ({
       ...actualForm,
-      horaInicio: primero?.inicio ?? "",
-      horaFin: primero?.fin ?? "",
+      horaInicio: siguienteHoraInicio,
+      horaFin: siguienteHoraFin,
     }));
   }, [opcionesDuracion, form.horaInicio, form.horaFin]);
 
