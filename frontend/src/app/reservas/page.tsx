@@ -137,17 +137,6 @@ export default function ReservasPage() {
     () => construirOpcionesHorario(disponibilidad, form.fecha, hoy, minutosAhoraBolivia()),
     [disponibilidad, form.fecha, hoy],
   );
-  const opcionesInicio = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          opcionesHorario
-            .filter((opcion) => opcion.duracionMinutos === duracionHoras * 60)
-            .map((opcion) => opcion.inicio),
-        ),
-      ),
-    [opcionesHorario, duracionHoras],
-  );
   const opcionesDuracion = useMemo(
     () => opcionesHorario.filter((opcion) => opcion.duracionMinutos === duracionHoras * 60),
     [opcionesHorario, duracionHoras],
@@ -465,27 +454,30 @@ export default function ReservasPage() {
                 <input type="date" min={hoy} value={form.fecha} onChange={(event) => setForm({ ...form, fecha: event.target.value })} required style={inputStyle} />
               </label>
               <label style={{ color: "#365b47", fontSize: 13 }}>
-                Hora de inicio
+                Horario
                 <select
-                  value={form.horaInicio}
+                  value={form.horaInicio && form.horaFin ? `${form.horaInicio}-${form.horaFin}` : ""}
                   onChange={(event) => {
-                    const horaInicio = event.target.value;
-                    const primeraOpcion = opcionesHorario.find(
-                      (opcion) =>
-                        opcion.inicio === horaInicio &&
-                        opcion.duracionMinutos === duracionHoras * 60,
+                    const opcion = opcionesDuracion.find(
+                      (actual) => `${actual.inicio}-${actual.fin}` === event.target.value,
                     );
-                    setForm((actual) => ({ ...actual, horaInicio, horaFin: primeraOpcion?.fin ?? "" }));
+                    setForm((actual) => ({
+                      ...actual,
+                      horaInicio: opcion?.inicio ?? "",
+                      horaFin: opcion?.fin ?? "",
+                    }));
                   }}
                   required
-                  disabled={cargandoDisponibilidad || opcionesInicio.length === 0}
+                  disabled={cargandoDisponibilidad || opcionesDuracion.length === 0}
                   style={inputStyle}
                 >
                   <option value="">
-                    {cargandoDisponibilidad ? "Cargando…" : opcionesInicio.length === 0 ? "Sin horarios" : "Selecciona…"}
+                    {cargandoDisponibilidad ? "Cargando…" : opcionesDuracion.length === 0 ? "Sin horarios" : "Selecciona…"}
                   </option>
-                  {opcionesInicio.map((hora) => (
-                    <option key={hora} value={hora}>{hora}</option>
+                  {opcionesDuracion.map((opcion) => (
+                    <option key={`${opcion.inicio}-${opcion.fin}`} value={`${opcion.inicio}-${opcion.fin}`}>
+                      {opcion.inicio}–{opcion.fin}
+                    </option>
                   ))}
                 </select>
               </label>
