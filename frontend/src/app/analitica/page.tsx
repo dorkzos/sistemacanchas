@@ -122,6 +122,7 @@ export default function AnaliticaPage() {
   const [pagos, setPagos] = useState<Pagos | null>(null);
   const [clientes, setClientes] = useState<Clientes | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exportando, setExportando] = useState(false);
   const [error, setError] = useState("");
   const [autorizado, setAutorizado] = useState(false);
 
@@ -194,6 +195,64 @@ export default function AnaliticaPage() {
     ? dashboard.indicadores.ingresos / dashboard.indicadores.reservas
     : 0;
 
+  async function exportarPdf() {
+    if (!dashboard || !predictivos) return;
+    try {
+      setExportando(true);
+      const { jsPDF } = await import("jspdf");
+      const pdf = new jsPDF({ unit: "mm", format: "a4" });
+      const margen = 18;
+      const ancho = 174;
+      let y = 20;
+
+      const escribir = (texto: string, tamano = 10, negrita = false) => {
+        pdf.setFont("helvetica", negrita ? "bold" : "normal");
+        pdf.setFontSize(tamano);
+        const lineas = pdf.splitTextToSize(texto, ancho);
+        if (y + lineas.length * 5 > 278) {
+          pdf.addPage();
+          y = 20;
+        }
+        pdf.text(lineas, margen, y);
+        y += lineas.length * 5 + 3;
+      };
+
+      escribir("Analítica de datos", 18, true);
+      escribir(`Período: ${periodo.desde} a ${periodo.hasta}`);
+      escribir(`Comparación: ${dashboard.periodoAnterior.desde} a ${dashboard.periodoAnterior.hasta}`);
+      y += 3;
+      escribir("Indicadores principales", 13, true);
+      escribir(`Reservas confirmadas: ${numero(dashboard.indicadores.reservas)} (${cambio(dashboard.comparacion.reservas.variacionPorcentual)} frente al período anterior)`);
+      escribir(`Ingresos pagados: ${moneda(dashboard.indicadores.ingresos)} (${cambio(dashboard.comparacion.ingresos.variacionPorcentual)})`);
+      escribir(`Cancelaciones: ${numero(dashboard.tasas.cancelacion)}% (${numero(dashboard.indicadores.canceladas)} reservas)`);
+      escribir(`Pagos convertidos: ${numero(dashboard.tasas.aprobacionPagos)}%`);
+      y += 3;
+      escribir("Proyección de corto plazo", 13, true);
+      escribir(`Reservas esperadas: ${numero(predictivos.demandaFutura.reservasEstimadas)} en los próximos 7 días`);
+      escribir(`Ingresos esperados: ${moneda(predictivos.proyeccionIngresos.ingresosEstimados)} en los próximos 7 días`);
+      escribir(`Tendencia: ${predictivos.tendencia.direccion.toLowerCase()} | Confianza: ${predictivos.confianza.toLowerCase()}`);
+      y += 3;
+      escribir("Lectura del período", 13, true);
+      escribir(`Cancha con mayor demanda: ${canchaPrincipal}`);
+      escribir(`Día con más reservas: ${diaPrincipal?.fecha ? String(diaPrincipal.fecha).slice(0, 10) : "sin datos"}`);
+      escribir(`Ingreso promedio por reserva: ${moneda(promedioReserva)}`);
+      if (clientes) {
+        escribir(`Clientes activos: ${numero(clientes.clientesActivos)} | Nuevos: ${numero(clientes.clientesNuevos)} | Recurrentes: ${numero(clientes.clientesRecurrentes)}`);
+      }
+      y += 3;
+      escribir("Reservas por cancha", 13, true);
+      canchas.forEach((cancha) => escribir(`${cancha.cancha}: ${numero(cancha.reservas)} reservas | ${moneda(cancha.ingresos)} en ingresos`));
+      y += 3;
+      escribir("Notas metodológicas", 13, true);
+      escribir("Las cifras históricas usan los registros disponibles. Las proyecciones usan promedios simples y no garantizan resultados futuros.", 9);
+      pdf.save(`analitica-${periodo.desde}-${periodo.hasta}.pdf`);
+    } catch {
+      setError("No se pudo generar el PDF de analítica.");
+    } finally {
+      setExportando(false);
+    }
+  }
+
   if (!autorizado) {
     return <main className={styles.checking}>Validando permisos de administrador…</main>;
   }
@@ -217,13 +276,18 @@ export default function AnaliticaPage() {
             <h1>Analítica de datos</h1>
             <p className={styles.subtitle}>Indicadores y comportamiento del sistema según el período seleccionado.</p>
           </div>
-          <form className={styles.filters} onSubmit={(event) => { event.preventDefault(); if (desde && hasta && desde <= hasta) setPeriodo({ desde, hasta }); else setError("Selecciona un rango válido: la fecha inicial no puede ser posterior a la final."); }}>
-            <label>Desde<input type="date" value={desde} max={hasta || undefined} onChange={(event) => setDesde(event.target.value)} /></label>
-            <label>Hasta<input type="date" value={hasta} min={desde || undefined} onChange={(event) => setHasta(event.target.value)} /></label>
-            <button className={styles.updateButton} type="submit" disabled={loading || !desde || !hasta || desde > hasta}>
-              {loading ? "Actualizando…" : "Actualizar"}
+          <div className={styles.headerActions}>
+            <form className={styles.filters} onSubmit={(event) => { event.preventDefault(); if (desde && hasta && desde <= hasta) setPeriodo({ desde, hasta }); else setError("Selecciona un rango válido: la fecha inicial no puede ser posterior a la final."); }}>
+              <label>Desde<input type="date" value={desde} max={hasta || undefined} onChange={(event) => setDesde(event.target.value)} /></label>
+              <label>Hasta<input type="date" value={hasta} min={desde || undefined} onChange={(event) => setHasta(event.target.value)} /></label>
+              <button className={styles.updateButton} type="submit" disabled={loading || !desde || !hasta || desde > hasta}>
+                {loading ? "Actualizando…" : "Actualizar"}
+              </button>
+            </form>
+            <button className={styles.exportButton} type="button" onClick={() => void exportarPdf()} disabled={loading || exportando || !dashboard || !predictivos}>
+              {exportando ? "Generando PDF…" : "Exportar PDF"}
             </button>
-          </form>
+          </div>
         </div>
 
         {error && <div className={styles.error} role="alert"><span>{error}</span><button type="button" onClick={() => void cargarAnalitica()}>Reintentar</button></div>}
@@ -233,24 +297,27 @@ export default function AnaliticaPage() {
         {!loading && dashboard && (
           <>
             <section className={styles.kpiGrid} aria-label="Indicadores principales">
-              <TarjetaIndicador etiqueta="Usuarios registrados" valor={numero(dashboard.indicadores.usuarios)} detalle="Total actual del sistema" />
-              <TarjetaIndicador etiqueta="Canchas disponibles" valor={numero(dashboard.indicadores.canchasDisponibles)} detalle="Estado disponible actualmente" />
-              <TarjetaIndicador etiqueta="Reservas válidas" valor={numero(dashboard.indicadores.reservas)} detalle={`${cambio(dashboard.comparacion.reservas.variacionPorcentual)} vs. período anterior`} />
+              <TarjetaIndicador etiqueta="Reservas confirmadas" valor={numero(dashboard.indicadores.reservas)} detalle={`${cambio(dashboard.comparacion.reservas.variacionPorcentual)} frente al período anterior`} />
               <TarjetaIndicador etiqueta="Ingresos pagados" valor={moneda(dashboard.indicadores.ingresos)} detalle={`${cambio(dashboard.comparacion.ingresos.variacionPorcentual)} vs. período anterior`} />
               <TarjetaIndicador etiqueta="Cancelaciones" valor={`${numero(dashboard.tasas.cancelacion)}%`} detalle={`${numero(dashboard.indicadores.canceladas)} reservas canceladas`} />
-              <TarjetaIndicador etiqueta="Pagos aprobados" valor={`${numero(dashboard.tasas.aprobacionPagos)}%`} detalle="De los pagos registrados en el período" />
+              <TarjetaIndicador etiqueta="Pagos convertidos" valor={`${numero(dashboard.tasas.aprobacionPagos)}%`} detalle="Pagos aprobados del período" />
             </section>
 
             <section className={styles.insights} aria-labelledby="insights-title">
               <div className={styles.sectionHeading}>
-                <div><p className={styles.eyebrow}>LECTURA DEL PERÍODO</p><h2 id="insights-title">Señales principales</h2></div>
+                <div><p className={styles.eyebrow}>LECTURA DEL PERÍODO</p><h2 id="insights-title">Resumen del período</h2></div>
                 <span className={styles.periodTag}>{dashboard.periodoAnterior.desde} — {dashboard.periodoAnterior.hasta}</span>
               </div>
+              <p className={styles.summaryText}>
+                {dashboard.comparacion.reservas.variacionPorcentual === null
+                  ? "No hay un período anterior con datos comparables."
+                  : `La actividad ${dashboard.comparacion.reservas.variacionPorcentual >= 0 ? "aumentó" : "disminuyó"} ${numero(Math.abs(dashboard.comparacion.reservas.variacionPorcentual))}% frente al período anterior.`}
+              </p>
               <div className={styles.insightGrid}>
-                <div className={styles.insight}><strong>{cambio(dashboard.comparacion.reservas.variacionPorcentual)}</strong><span>en reservas válidas frente al período anterior.</span></div>
-                <div className={styles.insight}><strong>{dashboard.tasas.cancelacion > 10 ? "Revisar cancelaciones" : "Cancelaciones controladas"}</strong><span>{numero(dashboard.tasas.cancelacion)}% del total de reservas creadas.</span></div>
-                <div className={styles.insight}><strong>{dashboard.tasas.aprobacionPagos >= 80 ? "Conversión saludable" : "Pagos por revisar"}</strong><span>{numero(dashboard.tasas.aprobacionPagos)}% de pagos aprobados.</span></div>
-                <div className={styles.insight}><strong>{canchaPrincipal}</strong><span>cancha con más reservas en el período.</span></div>
+                <div className={styles.insight}><strong>{canchaPrincipal}</strong><span>cancha con mayor demanda.</span></div>
+                <div className={styles.insight}><strong>{dashboard.tasas.cancelacion > 10 ? "Revisar cancelaciones" : "Cancelaciones controladas"}</strong><span>{numero(dashboard.tasas.cancelacion)}% del total creado.</span></div>
+                <div className={styles.insight}><strong>{dashboard.tasas.aprobacionPagos >= 80 ? "Conversión saludable" : "Pagos por revisar"}</strong><span>{numero(dashboard.tasas.aprobacionPagos)}% fueron aprobados.</span></div>
+                <div className={styles.insight}><strong>{numero(dashboard.indicadores.usuarios)}</strong><span>usuarios registrados · {numero(dashboard.indicadores.canchasDisponibles)} canchas disponibles.</span></div>
               </div>
             </section>
 
@@ -263,21 +330,23 @@ export default function AnaliticaPage() {
                 <>
                   <div className={styles.forecastGrid}>
                     <article className={`${styles.forecastCard} ${styles.forecastGreen}`}>
-                      <span>Demanda estimada</span><strong>{numero(predictivos.demandaFutura?.reservasEstimadas)} reservas</strong><small>Promedio diario del período seleccionado</small>
+                      <span>Reservas esperadas</span><strong>{numero(predictivos.demandaFutura?.reservasEstimadas)}</strong><small>En los próximos 7 días</small>
                     </article>
                     <article className={`${styles.forecastCard} ${styles.forecastBlue}`}>
-                      <span>Ingresos pagados estimados</span><strong>{moneda(predictivos.proyeccionIngresos?.ingresosEstimados)}</strong><small>Basado en pagos aprobados del período</small>
+                      <span>Ingresos esperados</span><strong>{moneda(predictivos.proyeccionIngresos?.ingresosEstimados)}</strong><small>En los próximos 7 días</small>
                     </article>
                     <article className={`${styles.forecastCard} ${styles.forecastGold}`}>
-                      <span>Variación entre precios actuales</span><strong>{Math.round((Number(predictivos.indicadorCambioPrecio?.indiceVariacionPrecios) || 0) * 100)}%</strong><small>Indicador de dispersión; no es una probabilidad</small>
+                      <span>Confianza</span><strong>{predictivos.confianza.toLowerCase()}</strong><small>Según la cantidad de datos disponibles</small>
                     </article>
                   </div>
-                  <p className={styles.methodNote}>{predictivos.metodologia ?? "Sin metodología disponible."} Confianza: {predictivos.confianza.toLowerCase()}. {predictivos.tendencia.reservas === null ? "No hay período anterior comparable." : `La demanda ${predictivos.tendencia.reservas >= 0 ? "subió" : "bajó"} ${numero(Math.abs(predictivos.tendencia.reservas))}% frente al período anterior.`} {predictivos.datosSuficientes ? "" : "El período tiene pocos datos para estimar la demanda."} {predictivos.indicadorCambioPrecio?.interpretacion ?? ""}</p>
+                  <div className={styles.forecastMeta}><span><strong>Tendencia:</strong> {predictivos.tendencia.direccion.toLowerCase()}</span><span><strong>Variación:</strong> {predictivos.tendencia.reservas === null ? "sin comparación" : `${numero(Math.abs(predictivos.tendencia.reservas))}%`}</span></div>
                 </>
               ) : <p className={styles.empty}>No se pudieron cargar las estimaciones.</p>}
             </section>
 
-            <section className={styles.statsGrid} aria-label="Estadísticas">
+            <section className={styles.detailSection} aria-labelledby="details-title">
+              <div className={styles.sectionHeading}><div><p className={styles.eyebrow}>DETALLE</p><h2 id="details-title">Comportamiento del sistema</h2></div><span className={styles.panelUnit}>Datos del período</span></div>
+              <div className={styles.statsGrid} aria-label="Estadísticas">
               <article className={styles.panel}>
                 <div className={styles.panelHeading}><div><p className={styles.eyebrow}>RESERVAS</p><h2>Actividad diaria</h2></div><span className={styles.panelUnit}>reservas</span></div>
                 <Barras etiqueta="Reservas por día" filas={actividad.map((fila) => ({ etiqueta: String(fila.fecha ?? '').slice(0, 10) || '—', valor: Number(fila.cantidad) || 0 }))} vacio="No hay actividad de reservas en este período." />
@@ -307,6 +376,7 @@ export default function AnaliticaPage() {
                 <Barras etiqueta="Reservas por cancha" filas={canchas.map((fila) => ({ etiqueta: fila.cancha ?? '—', valor: Number(fila.reservas) || 0 }))} vacio="No hay canchas o reservas para este período." />
                 {!!canchas.length && <div className={styles.dataFootnote}>Ingresos pagados por cancha: {canchas.map((fila) => `${fila.cancha ?? '—'}: ${moneda(fila.ingresos)}`).join(" · ")}</div>}
               </article>
+              </div>
             </section>
             <section className={styles.conclusions} aria-labelledby="conclusions-title">
               <p className={styles.eyebrow}>CONCLUSIONES</p>
@@ -318,7 +388,10 @@ export default function AnaliticaPage() {
                 <li>{dashboard.tasas.cancelacion > 10 ? "Conviene revisar el nivel de cancelaciones del período." : "La tasa de cancelación se mantiene controlada."}</li>
               </ul>
             </section>
-            <p className={styles.disclaimer}>Las cifras históricas se calculan con los registros disponibles. Los pagos provienen de un simulador y no representan transacciones bancarias. Las estimaciones usan promedios simples, no incluyen intervalos de confianza y no garantizan resultados futuros.</p>
+            <details className={styles.methodology}>
+              <summary>Notas metodológicas</summary>
+              <p>Las cifras históricas usan los registros disponibles. Los pagos provienen de un simulador. Las proyecciones usan promedios simples y no garantizan resultados futuros.</p>
+            </details>
           </>
         )}
       </div>
