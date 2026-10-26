@@ -1,5 +1,4 @@
 export const HORA_APERTURA_RESERVAS = 8 * 60;
-export const HORA_CIERRE_RESERVAS = 20 * 60;
 export const DURACION_MAXIMA_RESERVAS = 4 * 60;
 
 export type OpcionHorario = {
@@ -29,6 +28,17 @@ function horaDe(minutos: number): string {
   return `${String(Math.floor(minutos / 60)).padStart(2, "0")}:${String(minutos % 60).padStart(2, "0")}`;
 }
 
+function limiteHorario(
+  horarios: NonNullable<DisponibilidadHorarios>["horarios"],
+  extremo: "inicio" | "fin",
+): number {
+  const valores = horarios
+    .filter((horario) => horario.activo !== false)
+    .map((horario) => minutosDe(extremo === "inicio" ? horario.horaInicio : horario.horaFin))
+    .filter((valor) => Number.isFinite(valor));
+  return extremo === "inicio" ? Math.min(...valores) : Math.max(...valores);
+}
+
 export function construirOpcionesHorario(
   disponibilidad: DisponibilidadHorarios,
   fecha: string,
@@ -36,16 +46,21 @@ export function construirOpcionesHorario(
   ahora: number,
 ): OpcionHorario[] {
   if (!disponibilidad) return [];
+  const horariosActivos = disponibilidad.horarios.filter((horario) => horario.activo !== false);
+  if (horariosActivos.length === 0) return [];
+  const apertura = Math.max(HORA_APERTURA_RESERVAS, limiteHorario(horariosActivos, "inicio"));
+  const cierre = Math.min(24 * 60, limiteHorario(horariosActivos, "fin"));
+  if (!Number.isFinite(apertura) || !Number.isFinite(cierre) || apertura >= cierre) return [];
+
   const opciones: OpcionHorario[] = [];
-  for (let inicio = HORA_APERTURA_RESERVAS; inicio + 60 <= HORA_CIERRE_RESERVAS; inicio += 60) {
+  for (let inicio = apertura; inicio + 60 <= cierre; inicio += 60) {
     if (fecha === hoy && inicio <= ahora) continue;
     for (
       let fin = inicio + 60;
-      fin <= Math.min(inicio + DURACION_MAXIMA_RESERVAS, HORA_CIERRE_RESERVAS);
+      fin <= Math.min(inicio + DURACION_MAXIMA_RESERVAS, cierre);
       fin += 60
     ) {
-      const dentroDeHorario = disponibilidad.horarios.some((horario) => {
-        if (horario.activo === false) return false;
+      const dentroDeHorario = horariosActivos.some((horario) => {
         return inicio >= minutosDe(horario.horaInicio) && fin <= minutosDe(horario.horaFin);
       });
       if (!dentroDeHorario) continue;

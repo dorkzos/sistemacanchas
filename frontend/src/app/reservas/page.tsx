@@ -260,7 +260,7 @@ export default function ReservasPage() {
       return;
     }
     if (!rangoSeleccionado) {
-      setError("Selecciona un horario disponible entre las 08:00 y las 20:00, con una duración máxima de 4 horas.");
+      setError("Selecciona un horario disponible dentro de la atención de la cancha, con una duración máxima de 4 horas.");
       return;
     }
     try {
@@ -521,7 +521,7 @@ export default function ReservasPage() {
               </button>
             </form>
             <p style={{ margin: "10px 0 0", color: "#64748b", fontSize: 12 }}>
-              Horario de reservas: 08:00 a 20:00 · Duración: de 1 a 4 horas.
+              Los horarios se calculan según la atención configurada para cada cancha · Duración: de 1 a 4 horas.
             </p>
 
             <div style={{ marginTop: 18, borderTop: "1px solid #e2e8f0", paddingTop: 16 }}>
@@ -537,7 +537,7 @@ export default function ReservasPage() {
                   {disponibilidad.horarios.length === 0 ? (
                     <p style={{ color: "#9a3412", margin: 0 }}>Esta cancha todavía no tiene horarios de atención configurados. Contacta al administrador.</p>
                   ) : opcionesDuracion.length === 0 ? (
-                    <p style={{ color: "#9a3412", margin: 0 }}>No hay horarios disponibles entre las 08:00 y las 20:00 para esta fecha. Puedes elegir otro día u otra cancha.</p>
+                    <p style={{ color: "#9a3412", margin: 0 }}>No hay horarios disponibles dentro de la atención configurada para esta fecha. Puedes elegir otro día u otra cancha.</p>
                   ) : (
                     <div>
                       <p style={{ margin: "0 0 8px", color: "#475569", fontSize: 13 }}>

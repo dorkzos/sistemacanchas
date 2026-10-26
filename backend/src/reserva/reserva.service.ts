@@ -189,7 +189,12 @@ export class ReservaService {
     }
 
     for (const item of entradas) {
-      this.validarDatosTemporales(fecha, item.horaInicio, item.horaFin);
+      this.validarDatosTemporales(
+        fecha,
+        item.horaInicio,
+        item.horaFin,
+        exigirHorarios,
+      );
     }
 
     const canchas = await this.canchaRepositorio.find({
@@ -709,6 +714,7 @@ export class ReservaService {
     fecha: string,
     horaInicio: string,
     horaFin: string,
+    exigirHorarios = false,
   ): void {
     if (!esFechaCalendarioValida(fecha)) {
       throw new BadRequestException('La fecha de la reserva no es válida.');
@@ -731,9 +737,12 @@ export class ReservaService {
     }
     const inicio = horaAMinutos(horaInicio);
     const fin = horaAMinutos(horaFin);
-    if (inicio < HORA_APERTURA_RESERVAS || fin > HORA_CIERRE_RESERVAS) {
+    const limiteSuperior = exigirHorarios ? 24 * 60 : HORA_CIERRE_RESERVAS;
+    if (inicio < HORA_APERTURA_RESERVAS || fin > limiteSuperior) {
       throw new BadRequestException(
-        'El horario de la reserva debe estar entre las 08:00 y las 20:00.',
+        exigirHorarios
+          ? 'El horario de la reserva debe comenzar desde las 08:00 y ser válido dentro de la atención configurada.'
+          : 'El horario de la reserva debe estar entre las 08:00 y las 20:00.',
       );
     }
     if (duracion > DURACION_MAXIMA_RESERVA_MINUTOS) {
