@@ -239,9 +239,9 @@ export function generarCodigoConstancia(
 }
 
 /**
- * Un rango es válido si está contenido en al menos una franja de atención
- * activa para el día indicado. Las franjas con diaSemana null son heredadas
- * y aplican a todos los días.
+ * Un rango es válido si está contenido en un bloque continuo formado por
+ * franjas de atención activas para el día indicado. Las franjas con diaSemana
+ * null son heredadas y aplican a todos los días.
  */
 export function rangoDentroDeHorarios(
   horaInicio: string,
@@ -259,19 +259,34 @@ export function rangoDentroDeHorarios(
   if (!Number.isFinite(inicio) || !Number.isFinite(fin) || fin <= inicio) {
     return false;
   }
-  return horarios.some((horario) => {
-    if (horario.activo === false) return false;
-    if (horario.diaSemana != null && horario.diaSemana !== diaSemana) {
-      return false;
-    }
-    const franjaInicio = horaAMinutos(horario.horaInicio);
-    const franjaFin = horaAMinutos(horario.horaFinal);
-    return (
-      Number.isFinite(franjaInicio) &&
-      Number.isFinite(franjaFin) &&
-      inicio >= franjaInicio &&
-      fin <= franjaFin
-    );
+  const bloques = horarios
+    .filter((horario) => {
+      if (horario.activo === false) return false;
+      return horario.diaSemana == null || horario.diaSemana === diaSemana;
+    })
+    .map((horario) => ({
+      inicio: horaAMinutos(horario.horaInicio),
+      fin: horaAMinutos(horario.horaFinal),
+    }))
+    .filter(
+      (horario) =>
+        Number.isFinite(horario.inicio) &&
+        Number.isFinite(horario.fin) &&
+        horario.fin > horario.inicio,
+    )
+    .sort((a, b) => a.inicio - b.inicio)
+    .reduce<Array<{ inicio: number; fin: number }>>((acumulados, horario) => {
+      const ultimo = acumulados[acumulados.length - 1];
+      if (ultimo && horario.inicio <= ultimo.fin) {
+        ultimo.fin = Math.max(ultimo.fin, horario.fin);
+      } else {
+        acumulados.push({ ...horario });
+      }
+      return acumulados;
+    }, []);
+
+  return bloques.some((bloque) => {
+    return inicio >= bloque.inicio && fin <= bloque.fin;
   });
 }
 
