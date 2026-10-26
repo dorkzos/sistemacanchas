@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthService } from "@/services/api";
+import styles from "../auth.module.css";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -33,9 +34,9 @@ export default function LoginPage() {
   }
 
   return (
-    <main style={{ minHeight: "100vh", background: "#ecfdf5", display: "grid", placeItems: "center", padding: 24 }}>
-      <section style={{ width: "100%", maxWidth: 430, background: "white", padding: 30, borderRadius: 14, boxShadow: "0 8px 24px rgba(20,83,45,.12)" }}>
-        <Link href="/" style={{ display: "inline-block", color: "#198754", fontWeight: 700, marginBottom: 20, textDecoration: "none" }}>Sistema de Reservas</Link>
+    <main className={styles.page} style={{ minHeight: "100vh", background: "#ecfdf5", display: "grid", placeItems: "center", padding: 24 }}>
+      <section className={styles.card} style={{ width: "100%", maxWidth: 430, background: "white", padding: 30, borderRadius: 14, boxShadow: "0 8px 24px rgba(20,83,45,.12)" }}>
+        <Link className={styles.brand} href="/" style={{ display: "inline-block", color: "#198754", fontWeight: 700, marginBottom: 20, textDecoration: "none" }}>CourtFlow</Link>
         <h1 style={{ color: "#173525", margin: "0 0 8px" }}>Iniciar sesión</h1>
         <p style={{ color: "#64748b" }}>Accede según el rol asignado a tu cuenta.</p>
         {error && <div role="alert" style={{ background: "#fff1f2", color: "#9f1239", padding: 12, borderRadius: 8, marginBottom: 14 }}>{error}</div>}

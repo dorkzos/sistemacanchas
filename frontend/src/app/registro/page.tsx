@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AuthService } from "@/services/api";
+import styles from "../auth.module.css";
 
 const formularioInicial = {
   nombres: "",
@@ -155,8 +156,8 @@ export default function RegistroPage() {
   });
 
   return (
-    <main style={{ minHeight: "100vh", background: "#ecfdf5", padding: "42px 20px" }}>
-      <section style={{ width: "100%", maxWidth: 760, margin: "0 auto", background: "white", padding: 30, borderRadius: 14, boxShadow: "0 8px 24px rgba(20,83,45,.12)" }}>
+    <main className={styles.page} style={{ minHeight: "100vh", background: "#ecfdf5", padding: "42px 20px" }}>
+      <section className={`${styles.card} ${styles.wide}`} style={{ width: "100%", maxWidth: 760, margin: "0 auto", background: "white", padding: 30, borderRadius: 14, boxShadow: "0 8px 24px rgba(20,83,45,.12)" }}>
         <Link href="/login" style={{ color: "#146c43" }}>← Volver al inicio de sesión</Link>
         <h1 style={{ color: "#173525", margin: "18px 0 5px" }}>Crear cuenta</h1>
         <p style={{ color: "#64748b", marginBottom: 20 }}>Regístrate como cliente para consultar y solicitar reservas. Debes ser mayor de edad.</p>

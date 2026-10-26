@@ -129,9 +129,9 @@ export default function LandingPage() {
 
       <header className={styles.header}>
         <div className={styles.navInner}>
-          <Link className={styles.brand} href="/" aria-label="Canchas Deportivas, inicio" onClick={cerrarMenu}>
-            <span className={styles.brandMark} aria-hidden="true">CD</span>
-            <span className={styles.brandText}>Canchas<span>Deportivas</span></span>
+          <Link className={styles.brand} href="/" aria-label="CourtFlow, inicio" onClick={cerrarMenu}>
+            <span className={styles.brandMark} aria-hidden="true">CF</span>
+            <span className={styles.brandText}>CourtFlow<span>Canchas deportivas</span></span>
           </Link>
 
           <button
@@ -319,9 +319,9 @@ export default function LandingPage() {
 
       <footer className={styles.footer}>
         <div className={styles.footerInner}>
-          <Link className={styles.brand} href="/" aria-label="Canchas Deportivas, inicio">
-            <span className={styles.brandMark} aria-hidden="true">CD</span>
-            <span className={styles.brandText}>Canchas<span>Deportivas</span></span>
+          <Link className={styles.brand} href="/" aria-label="CourtFlow, inicio">
+            <span className={styles.brandMark} aria-hidden="true">CF</span>
+            <span className={styles.brandText}>CourtFlow<span>Canchas deportivas</span></span>
           </Link>
           <p>Encuentra un espacio, reúne a tu equipo y juega.</p>
           <span className={styles.footerCopy}>Sistema de Gestión de Canchas Deportivas</span>

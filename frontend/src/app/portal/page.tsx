@@ -3,57 +3,58 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AuthService } from "@/services/api";
+import { BarChart3, Bell, CalendarDays, CircleUserRound, CreditCard, FileText, LayoutGrid, Trophy, Users, ArrowRight } from "lucide-react";
+import styles from "./portal.module.css";
 
 type Usuario = { nombres?: string; correo?: string; rol?: string };
-const links = [
-  ["CLIENTE", [["Mi perfil", "/perfil"], ["Canchas", "/catalogo-canchas"], ["Mis reservas", "/reservas"], ["Mis pagos", "/pagos"], ["Notificaciones", "/notificaciones"]]],
-  ["EMPLEADO", [["Mi perfil", "/perfil"], ["Directorio de clientes", "/directorio-clientes"], ["Canchas", "/catalogo-canchas"], ["Reservas", "/reservas"], ["Eventos", "/eventos"], ["Reportes", "/reportes"], ["Notificaciones", "/notificaciones"]]],
-  ["ADMINISTRADOR", [["Mi perfil", "/perfil"], ["Usuarios", "/usuarios"], ["Canchas", "/gestion-canchas"], ["Reservas", "/reservas"], ["Pagos", "/pagos"], ["Eventos", "/eventos"], ["Reportes", "/reportes"], ["Analítica", "/analitica"], ["Notificaciones", "/notificaciones"]]],
-] as const;
+const modules = {
+  CLIENTE: [
+    ["Explorar canchas", "/catalogo-canchas", "Consulta espacios y precios disponibles.", LayoutGrid],
+    ["Mis reservas", "/reservas", "Reserva, consulta horarios y sube comprobantes.", CalendarDays],
+    ["Mis pagos", "/pagos", "Revisa saldos, estados e historial de pagos.", CreditCard],
+    ["Notificaciones", "/notificaciones", "Mantente al día con el estado de tus gestiones.", Bell],
+    ["Mi perfil", "/perfil", "Actualiza tus datos personales y de contacto.", CircleUserRound],
+  ],
+  EMPLEADO: [
+    ["Directorio de clientes", "/directorio-clientes", "Consulta y actualiza información de contacto.", Users],
+    ["Reservas", "/reservas", "Gestiona las reservas registradas en el sistema.", CalendarDays],
+    ["Canchas", "/catalogo-canchas", "Consulta el catálogo y el estado de las canchas.", LayoutGrid],
+    ["Eventos", "/eventos", "Administra actividades y eventos deportivos.", Trophy],
+    ["Reportes", "/reportes", "Consulta información consolidada del sistema.", FileText],
+    ["Notificaciones", "/notificaciones", "Revisa avisos operativos y actualizaciones.", Bell],
+  ],
+  ADMINISTRADOR: [
+    ["Usuarios", "/usuarios", "Gestiona cuentas, roles y estados de acceso.", Users],
+    ["Gestión de canchas", "/gestion-canchas", "Administra canchas, horarios y disponibilidad.", LayoutGrid],
+    ["Reservas", "/reservas", "Supervisa reservas y su ciclo operativo.", CalendarDays],
+    ["Pagos", "/pagos", "Verifica comprobantes y consulta transacciones.", CreditCard],
+    ["Eventos", "/eventos", "Organiza eventos y actividades deportivas.", Trophy],
+    ["Analítica", "/analitica", "Revisa tendencias e indicadores del sistema.", BarChart3],
+    ["Reportes", "/reportes", "Accede a reportes operativos consolidados.", FileText],
+    ["Notificaciones", "/notificaciones", "Consulta los avisos más recientes.", Bell],
+  ],
+} as const;
 
 export default function PortalPage() {
   const router = useRouter();
   const [usuario, setUsuario] = useState<Usuario | null>(null);
-
   useEffect(() => {
-    const raw = window.localStorage.getItem("usuario");
-    const token = window.localStorage.getItem("access_token") ?? window.localStorage.getItem("token");
-    if (!raw || !token) {
-      router.replace("/login");
-      return;
-    }
-    try {
-      const parsed = JSON.parse(raw) as Usuario;
-      if (parsed && typeof parsed === "object") setUsuario(parsed);
-    } catch {
-      // Una sesión dañada no debe romper el portal completo.
-      window.localStorage.removeItem("usuario");
-      window.localStorage.removeItem("access_token");
-      router.replace("/login");
-    }
+    const raw = localStorage.getItem("usuario");
+    const token = localStorage.getItem("access_token") ?? localStorage.getItem("token");
+    if (!raw || !token) { router.replace("/login"); return; }
+    try { setUsuario(JSON.parse(raw) as Usuario); } catch { router.replace("/login"); }
   }, [router]);
-
-  if (!usuario) {
-    return <main style={{ minHeight: "100vh", background: "#f0fdf4", display: "grid", placeItems: "center", color: "#14532d" }}>Validando sesión...</main>;
-  }
-
-  const rol = typeof usuario?.rol === "string" && usuario.rol ? usuario.rol : "CLIENTE";
-  const menu = links.find(([key]) => key === rol)?.[1] ?? links[0][1];
-
-  return (
-    <main style={{ minHeight: "100vh", background: "#f0fdf4" }}>
-      <header style={{ background: "#198754", color: "white", padding: "16px 32px", display: "flex", justifyContent: "space-between" }}>
-        <strong>Sistema de Reservas</strong>
-        <button onClick={() => { AuthService.cerrarSesion(); router.push("/"); }} style={{ background: "transparent", color: "white", border: "1px solid white", borderRadius: 6, padding: "6px 12px" }}>Cerrar sesión</button>
-      </header>
-      <div style={{ maxWidth: 1100, margin: "0 auto", padding: "36px 24px" }}>
-        <h1 style={{ color: "#14532d" }}>Portal de {rol.toLowerCase()}</h1>
-        <p style={{ color: "#64748b" }}>Bienvenido{usuario?.nombres ? `, ${usuario.nombres}` : ""}. Selecciona una función disponible para tu rol.</p>
-        <section style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 16, marginTop: 26 }}>
-          {menu.map(([label, href]) => <Link key={href} href={href} style={{ background: "white", border: "1px solid #b7d7c4", borderRadius: 10, padding: 20, color: "#146c43", fontWeight: 700, textDecoration: "none", boxShadow: "0 1px 3px rgba(0,0,0,.05)" }}>{label}<span style={{ display: "block", color: "#94a3b8", fontSize: 13, marginTop: 8 }}>Abrir módulo →</span></Link>)}
-        </section>
-      </div>
-    </main>
-  );
+  if (!usuario) return <main className={styles.loading}>Preparando tu espacio…</main>;
+  const role = (usuario.rol?.toUpperCase() || "CLIENTE") as keyof typeof modules;
+  const items = modules[role] || modules.CLIENTE;
+  return <main className={styles.page}>
+    <section className={styles.hero}>
+      <span className={styles.eyebrow}>TU CENTRO DE OPERACIONES</span>
+      <h1>¡Hola{usuario.nombres ? `, ${usuario.nombres}` : ""}!</h1>
+      <p>{role === "CLIENTE" ? "Encuentra una cancha, organiza tu próximo partido y consulta tus pagos." : role === "EMPLEADO" ? "Gestiona la atención diaria y acompaña a los clientes desde un solo lugar." : "Supervisa la operación completa del sistema de reservas de canchas."}</p>
+      <div className={styles.heroActions}><Link href={role === "ADMINISTRADOR" ? "/analitica" : role === "EMPLEADO" ? "/directorio-clientes" : "/reservas"}>{role === "CLIENTE" ? "Nueva reserva" : role === "EMPLEADO" ? "Ver clientes" : "Ver analítica"}<ArrowRight size={18}/></Link><Link href="/notificaciones" className={styles.secondary}>Ver notificaciones</Link></div>
+    </section>
+    <section className={styles.heading}><div><span>Accesos del perfil</span><h2>¿Qué necesitas gestionar?</h2></div><p>Funciones disponibles para tu rol de {role.toLowerCase()}.</p></section>
+    <section className={styles.grid}>{items.map(([label, href, description, Icon]) => <Link href={href} key={href} className={styles.module}><span className={styles.icon}><Icon size={23}/></span><span className={styles.moduleBody}><strong>{label}</strong><small>{description}</small></span><ArrowRight className={styles.arrow} size={19}/></Link>)}</section>
+  </main>;
 }
