@@ -42,10 +42,20 @@ function formatoFecha(fecha: Date) {
   return `${anio}-${mes}-${dia}`;
 }
 
-function fechaInicial() {
-  const fecha = new Date();
-  fecha.setDate(fecha.getDate() - 30);
-  return formatoFecha(fecha);
+function mesActual() {
+  return formatoFecha(new Date()).slice(0, 7);
+}
+
+function rangoMes(mes: string) {
+  const [anio, numeroMes] = mes.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(anio, numeroMes, 0)).getUTCDate();
+  return { desde: `${mes}-01`, hasta: `${mes}-${String(ultimoDia).padStart(2, "0")}` };
+}
+
+function nombreMes(fecha: string) {
+  const mes = fecha.slice(0, 7);
+  const nombre = new Date(`${mes}-01T00:00:00Z`).toLocaleDateString("es-BO", { month: "long", year: "numeric", timeZone: "UTC" });
+  return nombre.charAt(0).toUpperCase() + nombre.slice(1);
 }
 
 function moneda(valor: unknown) {
@@ -111,9 +121,8 @@ function Barras({
 
 export default function AnaliticaPage() {
   const router = useRouter();
-  const [desde, setDesde] = useState(fechaInicial);
-  const [hasta, setHasta] = useState(() => formatoFecha(new Date()));
-  const [periodo, setPeriodo] = useState(() => ({ desde: fechaInicial(), hasta: formatoFecha(new Date()) }));
+  const [mes, setMes] = useState(mesActual);
+  const [periodo, setPeriodo] = useState(() => rangoMes(mesActual()));
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [predictivos, setPredictivos] = useState<Predictivos | null>(null);
   const [canchas, setCanchas] = useState<GraficoCancha[]>([]);
@@ -201,51 +210,154 @@ export default function AnaliticaPage() {
       setExportando(true);
       const { jsPDF } = await import("jspdf");
       const pdf = new jsPDF({ unit: "mm", format: "a4" });
-      const margen = 18;
-      const ancho = 174;
-      let y = 20;
+      const margen = 16;
+      const ancho = 178;
+      const fondo = [246, 250, 247] as const;
+      const verde = [23, 107, 69] as const;
+      const tinta = [31, 59, 45] as const;
+      const gris = [98, 116, 105] as const;
+      let y = 18;
 
-      const escribir = (texto: string, tamano = 10, negrita = false) => {
-        pdf.setFont("helvetica", negrita ? "bold" : "normal");
-        pdf.setFontSize(tamano);
-        const lineas = pdf.splitTextToSize(texto, ancho);
-        if (y + lineas.length * 5 > 278) {
-          pdf.addPage();
-          y = 20;
-        }
-        pdf.text(lineas, margen, y);
-        y += lineas.length * 5 + 3;
+      const encabezadoPagina = () => {
+        pdf.setFillColor(...verde);
+        pdf.rect(0, 0, 210, 10, "F");
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(8);
+        pdf.text("SISTEMA DE GESTIÓN DE CANCHAS  /  ANALÍTICA", margen, 6.5);
+        pdf.setTextColor(...tinta);
       };
 
-      escribir("Analítica de datos", 18, true);
-      escribir(`Período: ${periodo.desde} a ${periodo.hasta}`);
-      escribir(`Comparación: ${dashboard.periodoAnterior.desde} a ${dashboard.periodoAnterior.hasta}`);
-      y += 3;
-      escribir("Indicadores principales", 13, true);
-      escribir(`Reservas confirmadas: ${numero(dashboard.indicadores.reservas)} (${cambio(dashboard.comparacion.reservas.variacionPorcentual)} frente al período anterior)`);
-      escribir(`Ingresos pagados: ${moneda(dashboard.indicadores.ingresos)} (${cambio(dashboard.comparacion.ingresos.variacionPorcentual)})`);
-      escribir(`Cancelaciones: ${numero(dashboard.tasas.cancelacion)}% (${numero(dashboard.indicadores.canceladas)} reservas)`);
-      escribir(`Pagos convertidos: ${numero(dashboard.tasas.aprobacionPagos)}%`);
-      y += 3;
-      escribir("Proyección de corto plazo", 13, true);
-      escribir(`Reservas esperadas: ${numero(predictivos.demandaFutura.reservasEstimadas)} en los próximos 7 días`);
-      escribir(`Ingresos esperados: ${moneda(predictivos.proyeccionIngresos.ingresosEstimados)} en los próximos 7 días`);
-      escribir(`Tendencia: ${predictivos.tendencia.direccion.toLowerCase()} | Confianza: ${predictivos.confianza.toLowerCase()}`);
-      y += 3;
-      escribir("Lectura del período", 13, true);
-      escribir(`Cancha con mayor demanda: ${canchaPrincipal}`);
-      escribir(`Día con más reservas: ${diaPrincipal?.fecha ? String(diaPrincipal.fecha).slice(0, 10) : "sin datos"}`);
-      escribir(`Ingreso promedio por reserva: ${moneda(promedioReserva)}`);
+      const espacio = (altura: number) => {
+        if (y + altura <= 280) return;
+        pdf.addPage();
+        y = 18;
+        encabezadoPagina();
+      };
+
+      const texto = (valor: string, tamano = 9, negrita = false, color: readonly [number, number, number] = tinta, maxAncho = ancho) => {
+        pdf.setFont("helvetica", negrita ? "bold" : "normal");
+        pdf.setFontSize(tamano);
+        pdf.setTextColor(...color);
+        const lineas = pdf.splitTextToSize(valor, maxAncho);
+        espacio(lineas.length * 4.5 + 3);
+        pdf.text(lineas, margen, y);
+        y += lineas.length * 4.5 + 3;
+      };
+
+      const seccion = (titulo: string, subtitulo?: string) => {
+        espacio(13);
+        pdf.setFillColor(...verde);
+        pdf.roundedRect(margen, y - 4, ancho, 8, 2, 2, "F");
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(10);
+        pdf.text(titulo, margen + 5, y + 1.5);
+        if (subtitulo) {
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(7);
+          pdf.text(subtitulo, margen + ancho - 5, y + 1.5, { align: "right" });
+        }
+        y += 12;
+      };
+
+      const tarjeta = (x: number, titulo: string, valor: string, detalle: string, color: readonly [number, number, number]) => {
+        pdf.setFillColor(...fondo);
+        pdf.setDrawColor(220, 232, 223);
+        pdf.roundedRect(x, y, 84, 25, 3, 3, "FD");
+        pdf.setTextColor(...gris);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7.5);
+        pdf.text(titulo, x + 5, y + 7);
+        pdf.setTextColor(...color);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(14);
+        pdf.text(valor, x + 5, y + 15);
+        pdf.setTextColor(...gris);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(7);
+        pdf.text(pdf.splitTextToSize(detalle, 74), x + 5, y + 21);
+      };
+
+      const barras = (titulo: string, filas: Array<{ etiqueta: string; valor: number; detalle?: string }>, formatoValor = (valor: number) => numero(valor)) => {
+        seccion(titulo);
+        const maximo = Math.max(1, ...filas.map((fila) => fila.valor));
+        if (!filas.length) {
+          texto("No hay datos disponibles para este período.", 8, false, gris);
+          return;
+        }
+        filas.forEach((fila) => {
+          espacio(10);
+          pdf.setFont("helvetica", "normal");
+          pdf.setFontSize(8);
+          pdf.setTextColor(...tinta);
+          pdf.text(fila.etiqueta, margen, y);
+          pdf.setFont("helvetica", "bold");
+          pdf.text(formatoValor(fila.valor), margen + ancho, y, { align: "right" });
+          if (fila.detalle) {
+            pdf.setFont("helvetica", "normal");
+            pdf.setFontSize(6.5);
+            pdf.setTextColor(...gris);
+            pdf.text(fila.detalle, margen + ancho - 24, y, { align: "right" });
+          }
+          y += 2;
+          pdf.setFillColor(232, 240, 234);
+          pdf.roundedRect(margen, y, ancho, 3, 1.5, 1.5, "F");
+          pdf.setFillColor(...verde);
+          pdf.roundedRect(margen, y, ancho * Math.max(0, Math.min(1, fila.valor / maximo)), 3, 1.5, 1.5, "F");
+          y += 6;
+        });
+        y += 2;
+      };
+
+      encabezadoPagina();
+      pdf.setTextColor(...tinta);
+      pdf.setFont("helvetica", "bold");
+      pdf.setFontSize(22);
+      pdf.text("Analítica de datos", margen, y + 8);
+      pdf.setFont("helvetica", "normal");
+      pdf.setFontSize(9);
+      pdf.setTextColor(...gris);
+      pdf.text("Resumen ejecutivo del comportamiento del sistema", margen, y + 15);
+      y += 26;
+      texto(`Mes analizado: ${nombreMes(periodo.desde)}`, 9, true);
+      texto(`Comparación: ${nombreMes(dashboard.periodoAnterior.desde)}`, 8, false, gris);
+
+      seccion("Indicadores principales");
+      tarjeta(margen, "Reservas confirmadas", numero(dashboard.indicadores.reservas), cambio(dashboard.comparacion.reservas.variacionPorcentual), verde);
+      tarjeta(margen + 91, "Ingresos pagados", moneda(dashboard.indicadores.ingresos), cambio(dashboard.comparacion.ingresos.variacionPorcentual), [54, 92, 124]);
+      y += 31;
+      tarjeta(margen, "Cancelaciones", `${numero(dashboard.tasas.cancelacion)}%`, `${numero(dashboard.indicadores.canceladas)} reservas`, [176, 78, 69]);
+      tarjeta(margen + 91, "Pagos convertidos", `${numero(dashboard.tasas.aprobacionPagos)}%`, "Pagos aprobados", [153, 111, 43]);
+      y += 31;
+
+      seccion("Resumen del período");
+      texto(dashboard.comparacion.reservas.variacionPorcentual === null
+        ? "No hay un período anterior con datos comparables."
+        : `La actividad ${dashboard.comparacion.reservas.variacionPorcentual >= 0 ? "aumentó" : "disminuyó"} ${numero(Math.abs(dashboard.comparacion.reservas.variacionPorcentual))}% frente al período anterior.`, 10, true);
+      texto(`Cancha con mayor demanda: ${canchaPrincipal}`, 8);
+      texto(`Día con más reservas: ${diaPrincipal?.fecha ? String(diaPrincipal.fecha).slice(0, 10) : "sin datos"}`, 8);
+      texto(`Ingreso promedio por reserva: ${moneda(promedioReserva)}`, 8);
+
+      seccion("Proyección de corto plazo", `Tendencia: ${predictivos.tendencia.direccion.toLowerCase()}`);
+      texto(`Reservas esperadas: ${numero(predictivos.demandaFutura.reservasEstimadas)} en los próximos 7 días`, 9, true, verde);
+      texto(`Ingresos esperados: ${moneda(predictivos.proyeccionIngresos.ingresosEstimados)} en los próximos 7 días`, 9, true, [54, 92, 124]);
+      texto(`Confianza: ${predictivos.confianza.toLowerCase()} | Variación de demanda: ${predictivos.tendencia.reservas === null ? "sin comparación" : `${numero(Math.abs(predictivos.tendencia.reservas))}%`}`, 8, false, gris);
+      texto(`Dispersión de precios actuales: ${Math.round((Number(predictivos.indicadorCambioPrecio.indiceVariacionPrecios) || 0) * 100)}%`, 8, false, gris);
+
       if (clientes) {
-        escribir(`Clientes activos: ${numero(clientes.clientesActivos)} | Nuevos: ${numero(clientes.clientesNuevos)} | Recurrentes: ${numero(clientes.clientesRecurrentes)}`);
+        seccion("Clientes");
+        texto(`Activos: ${numero(clientes.clientesActivos)} | Nuevos: ${numero(clientes.clientesNuevos)} | Recurrentes: ${numero(clientes.clientesRecurrentes)} | Reservas: ${numero(clientes.totalReservas)}`, 9, true);
       }
-      y += 3;
-      escribir("Reservas por cancha", 13, true);
-      canchas.forEach((cancha) => escribir(`${cancha.cancha}: ${numero(cancha.reservas)} reservas | ${moneda(cancha.ingresos)} en ingresos`));
-      y += 3;
-      escribir("Notas metodológicas", 13, true);
-      escribir("Las cifras históricas usan los registros disponibles. Las proyecciones usan promedios simples y no garantizan resultados futuros.", 9);
-      pdf.save(`analitica-${periodo.desde}-${periodo.hasta}.pdf`);
+
+      barras("Actividad diaria", actividad.map((fila) => ({ etiqueta: String(fila.fecha ?? "").slice(0, 10) || "-", valor: Number(fila.cantidad) || 0 })));
+      barras("Reservas por estado", reservas.map((fila) => ({ etiqueta: fila.estado ?? "-", valor: Number(fila.cantidad) || 0 })));
+      barras("Pagos por estado", (pagos?.datos ?? []).map((fila) => ({ etiqueta: fila.estado ?? "-", valor: Number(fila.cantidad) || 0, detalle: moneda(fila.monto) })));
+      barras("Reservas por cancha", canchas.map((fila) => ({ etiqueta: fila.cancha ?? "-", valor: Number(fila.reservas) || 0, detalle: moneda(fila.ingresos) })));
+
+      seccion("Notas metodológicas");
+      texto("Las cifras históricas usan los registros disponibles. Las proyecciones usan promedios simples y no garantizan resultados futuros. Los pagos corresponden al simulador del sistema.", 8, false, gris);
+      pdf.save(`analitica-${periodo.desde.slice(0, 7)}.pdf`);
     } catch {
       setError("No se pudo generar el PDF de analítica.");
     } finally {
@@ -274,13 +386,12 @@ export default function AnaliticaPage() {
           <div>
             <p className={styles.eyebrow}>PANEL DEL ADMINISTRADOR</p>
             <h1>Analítica de datos</h1>
-            <p className={styles.subtitle}>Indicadores y comportamiento del sistema según el período seleccionado.</p>
+            <p className={styles.subtitle}>Indicadores y comportamiento del sistema por mes.</p>
           </div>
           <div className={styles.headerActions}>
-            <form className={styles.filters} onSubmit={(event) => { event.preventDefault(); if (desde && hasta && desde <= hasta) setPeriodo({ desde, hasta }); else setError("Selecciona un rango válido: la fecha inicial no puede ser posterior a la final."); }}>
-              <label>Desde<input type="date" value={desde} max={hasta || undefined} onChange={(event) => setDesde(event.target.value)} /></label>
-              <label>Hasta<input type="date" value={hasta} min={desde || undefined} onChange={(event) => setHasta(event.target.value)} /></label>
-              <button className={styles.updateButton} type="submit" disabled={loading || !desde || !hasta || desde > hasta}>
+              <form className={styles.filters} onSubmit={(event) => { event.preventDefault(); if (mes) setPeriodo(rangoMes(mes)); else setError("Selecciona un mes válido."); }}>
+                <label>Mes analizado<input type="month" value={mes} max={mesActual()} onChange={(event) => setMes(event.target.value)} /></label>
+                <button className={styles.updateButton} type="submit" disabled={loading || !mes}>
                 {loading ? "Actualizando…" : "Actualizar"}
               </button>
             </form>
@@ -306,7 +417,7 @@ export default function AnaliticaPage() {
             <section className={styles.insights} aria-labelledby="insights-title">
               <div className={styles.sectionHeading}>
                 <div><p className={styles.eyebrow}>LECTURA DEL PERÍODO</p><h2 id="insights-title">Resumen del período</h2></div>
-                <span className={styles.periodTag}>{dashboard.periodoAnterior.desde} — {dashboard.periodoAnterior.hasta}</span>
+                <span className={styles.periodTag}>vs. {nombreMes(dashboard.periodoAnterior.desde)}</span>
               </div>
               <p className={styles.summaryText}>
                 {dashboard.comparacion.reservas.variacionPorcentual === null
@@ -361,7 +472,7 @@ export default function AnaliticaPage() {
                 {!!pagos?.datos.length && <div className={styles.dataFootnote}>Montos por estado: {pagos.datos.map((fila) => `${fila.estado ?? '—'}: ${moneda(fila.monto)}`).join(" · ")}</div>}
               </article>
               <article className={styles.panel}>
-                <div className={styles.panelHeading}><div><p className={styles.eyebrow}>CLIENTES</p><h2>Uso del sistema</h2></div><span className={styles.panelUnit}>{periodo?.desde} — {periodo?.hasta}</span></div>
+                <div className={styles.panelHeading}><div><p className={styles.eyebrow}>CLIENTES</p><h2>Uso del sistema</h2></div><span className={styles.panelUnit}>{nombreMes(periodo.desde)}</span></div>
                 {clientes ? (
                   <div className={styles.clientSummary}>
                     <div><strong>{numero(clientes.clientesActivos)}</strong><span>clientes con reservas en el período</span></div>
