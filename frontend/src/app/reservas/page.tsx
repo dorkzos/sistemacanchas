@@ -148,14 +148,14 @@ export default function ReservasPage() {
       ),
     [opcionesHorario, duracionHoras],
   );
+  const opcionesDuracion = useMemo(
+    () => opcionesHorario.filter((opcion) => opcion.duracionMinutos === duracionHoras * 60),
+    [opcionesHorario, duracionHoras],
+  );
   const opcionesFin = useMemo(
     () =>
-      opcionesHorario.filter(
-        (opcion) =>
-          opcion.inicio === form.horaInicio &&
-          opcion.duracionMinutos === duracionHoras * 60,
-      ),
-    [opcionesHorario, form.horaInicio, duracionHoras],
+      opcionesDuracion.filter((opcion) => opcion.inicio === form.horaInicio),
+    [opcionesDuracion, form.horaInicio],
   );
   const rangoSeleccionado = useMemo(
     () => opcionesFin.find((opcion) => opcion.fin === form.horaFin) ?? null,
@@ -234,23 +234,6 @@ export default function ReservasPage() {
       .then((data) => {
         if (solicitud !== solicitudDisponibilidad.current) return;
         setDisponibilidad(data);
-        const disponibles = construirOpcionesHorario(data, form.fecha, hoy, minutosAhoraBolivia());
-        setForm((actual) => {
-          const actualValido =
-            actual.horaInicio &&
-            actual.horaFin &&
-            disponibles.some(
-              (opcion) =>
-                opcion.inicio === actual.horaInicio &&
-                opcion.fin === actual.horaFin &&
-                opcion.duracionMinutos === duracionHoras * 60,
-            );
-          if (actualValido) return actual;
-          const primero = disponibles.find(
-            (opcion) => opcion.duracionMinutos === duracionHoras * 60,
-          );
-          return { ...actual, horaInicio: primero?.inicio ?? "", horaFin: primero?.fin ?? "" };
-        });
       })
       .catch((err: unknown) => {
         if (solicitud !== solicitudDisponibilidad.current) return;
@@ -261,7 +244,20 @@ export default function ReservasPage() {
       .finally(() => {
         if (solicitud === solicitudDisponibilidad.current) setCargandoDisponibilidad(false);
       });
-  }, [form.canchaId, form.fecha, hoy, duracionHoras]);
+  }, [form.canchaId, form.fecha, hoy]);
+
+  useEffect(() => {
+    const actual = opcionesDuracion.find(
+      (opcion) => opcion.inicio === form.horaInicio && opcion.fin === form.horaFin,
+    );
+    if (actual) return;
+    const primero = opcionesDuracion[0];
+    setForm((actualForm) => ({
+      ...actualForm,
+      horaInicio: primero?.inicio ?? "",
+      horaFin: primero?.fin ?? "",
+    }));
+  }, [opcionesDuracion, form.horaInicio, form.horaFin]);
 
   async function crearReserva(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -494,21 +490,18 @@ export default function ReservasPage() {
                   value={duracionHoras}
                   onChange={(event) => {
                     const nuevaDuracion = Number(event.target.value);
+                    const primeraOpcion = opcionesHorario.find(
+                      (opcion) => opcion.duracionMinutos === nuevaDuracion * 60,
+                    );
                     setDuracionHoras(nuevaDuracion);
-                    setForm((actual) => {
-                      const primeraOpcion = opcionesHorario.find(
-                        (opcion) =>
-                          opcion.inicio === actual.horaInicio &&
-                          opcion.duracionMinutos === nuevaDuracion * 60,
-                      );
-                      return {
-                        ...actual,
-                        horaFin: primeraOpcion?.fin ?? "",
-                      };
-                    });
+                    setForm((actual) => ({
+                      ...actual,
+                      horaInicio: primeraOpcion?.inicio ?? "",
+                      horaFin: primeraOpcion?.fin ?? "",
+                    }));
                   }}
                   required
-                  disabled={cargandoDisponibilidad || opcionesInicio.length === 0}
+                  disabled={cargandoDisponibilidad || opcionesHorario.length === 0}
                   style={inputStyle}
                 >
                   {[1, 2, 3, 4].map((horas) => (
@@ -546,7 +539,7 @@ export default function ReservasPage() {
                   </div>
                   {disponibilidad.horarios.length === 0 ? (
                     <p style={{ color: "#9a3412", margin: 0 }}>Esta cancha todavía no tiene horarios de atención configurados. Contacta al administrador.</p>
-                  ) : opcionesHorario.length === 0 ? (
+                  ) : opcionesDuracion.length === 0 ? (
                     <p style={{ color: "#9a3412", margin: 0 }}>No hay horarios disponibles entre las 08:00 y las 20:00 para esta fecha. Puedes elegir otro día u otra cancha.</p>
                   ) : (
                     <div>
@@ -554,9 +547,7 @@ export default function ReservasPage() {
                         Horarios disponibles para {etiquetaDuracion(duracionHoras * 60)}:
                       </p>
                       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                        {opcionesHorario
-                          .filter((slot) => slot.duracionMinutos === duracionHoras * 60)
-                          .map((slot) => {
+                        {opcionesDuracion.map((slot) => {
                           const activo = form.horaInicio === slot.inicio && form.horaFin === slot.fin;
                           return (
                             <button
