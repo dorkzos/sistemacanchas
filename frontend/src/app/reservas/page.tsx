@@ -2,7 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
+import QRCode from "qrcode";
 import {
   CanchaApi,
   CanchasService,
@@ -113,6 +115,7 @@ export default function ReservasPage() {
   const [error, setError] = useState("");
   const [mensaje, setMensaje] = useState("");
   const [reservaComprobante, setReservaComprobante] = useState<NuevaReservaApi | null>(null);
+  const [qrPago, setQrPago] = useState("");
   const [archivoComprobante, setArchivoComprobante] = useState<File | null>(null);
   const [referenciaComprobante, setReferenciaComprobante] = useState("");
   const [estadoFiltro, setEstadoFiltro] = useState("");
@@ -153,6 +156,35 @@ export default function ReservasPage() {
   const duracion = rangoSeleccionado?.duracionMinutos ?? 0;
   const precioHora = Number(disponibilidad?.cancha?.precioHora ?? canchaSeleccionada?.precio_hora ?? 0);
   const totalEstimado = Number(((precioHora * duracion) / 60).toFixed(2));
+
+  useEffect(() => {
+    if (!reservaComprobante) {
+      setQrPago("");
+      return;
+    }
+
+    let vigente = true;
+    const datosPago = JSON.stringify({
+      tipo: "reserva-cancha",
+      codigo: reservaComprobante.codigo,
+      monto: Number(reservaComprobante.total).toFixed(2),
+      vence: reservaComprobante.fechaLimitePago ?? null,
+    });
+
+    void QRCode.toDataURL(datosPago, {
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 220,
+    }).then((url) => {
+      if (vigente) setQrPago(url);
+    }).catch(() => {
+      if (vigente) setQrPago("");
+    });
+
+    return () => {
+      vigente = false;
+    };
+  }, [reservaComprobante]);
 
   async function cargarReservas(actualRol: string, filtros?: { estado?: string; fecha?: string; canchaId?: string }) {
     if (actualRol === "CLIENTE") {
@@ -414,6 +446,26 @@ export default function ReservasPage() {
             <p style={{ margin: "0 0 14px", color: "#7c2d12", fontSize: 14 }}>
               Reserva <strong>{reservaComprobante.codigo}</strong> · {formatoBs(reservaComprobante.total)}. Formatos permitidos: JPG, PNG, WebP o PDF (máximo {TAMANO_MAX_COMPROBANTE_MB} MB; las imágenes grandes se optimizan automáticamente).
             </p>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 18, alignItems: "center", marginBottom: 16, padding: 14, border: "1px solid #fed7aa", borderRadius: 10, background: "#fff7ed" }}>
+              <div style={{ minWidth: 220 }}>
+                <strong style={{ display: "block", color: "#9a3412", marginBottom: 5 }}>Código de pago</strong>
+                <span style={{ display: "block", color: "#7c2d12", fontSize: 13 }}>{reservaComprobante.codigo}</span>
+                <span style={{ display: "block", color: "#7c2d12", fontSize: 13 }}>Monto: {formatoBs(reservaComprobante.total)}</span>
+                <span style={{ display: "block", color: "#7c2d12", fontSize: 13 }}>
+                  Vence: {reservaComprobante.fechaLimitePago
+                    ? new Date(reservaComprobante.fechaLimitePago).toLocaleString("es-BO", { dateStyle: "short", timeStyle: "short" })
+                    : "sin fecha"}
+                </span>
+                <p style={{ margin: "8px 0 0", color: "#9a3412", fontSize: 12 }}>
+                  Este QR contiene los datos de la reserva para identificar el pago. No realiza una transferencia bancaria automáticamente.
+                </p>
+              </div>
+              {qrPago ? (
+                <Image src={qrPago} alt={`Datos de pago de la reserva ${reservaComprobante.codigo}`} width={220} height={220} unoptimized style={{ background: "white", padding: 8, borderRadius: 8 }} />
+              ) : (
+                <span style={{ color: "#9a3412", fontSize: 13 }}>Generando QR…</span>
+              )}
+            </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14, alignItems: "end" }}>
               <label style={{ color: "#365b47", fontSize: 13 }}>
                 Archivo del comprobante
