@@ -185,11 +185,12 @@ export default function EventosPage() {
     }
     try {
       const usuario = JSON.parse(raw) as { rol?: string };
-      if (usuario.rol !== "ADMINISTRADOR" && usuario.rol !== "EMPLEADO") {
+      const rolUsuario = usuario.rol ?? "";
+      if (!["ADMINISTRADOR", "EMPLEADO", "CLIENTE"].includes(rolUsuario)) {
         router.replace("/portal");
         return;
       }
-      setRol(usuario.rol);
+      setRol(rolUsuario);
       cargar();
       cargarResumen();
     } catch {
@@ -313,6 +314,7 @@ export default function EventosPage() {
   const estadosDisponibles = form.id
     ? [form.estado, ...(TRANSICIONES[form.estado] ?? [])]
     : ESTADOS;
+  const esCliente = rol === "CLIENTE";
 
   const eventosFiltrados = eventos.filter((evento) => {
     if (filtroEstado && evento.estado !== filtroEstado) return false;
@@ -403,14 +405,18 @@ export default function EventosPage() {
       <header style={{ background: "#198754", color: "white", padding: "16px 32px", fontWeight: 700 }}>Sistema de Reservas</header>
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: "32px" }}>
         <Link href="/portal" style={{ color: "#146c43", textDecoration: "none" }}>← Volver al portal</Link>
-        <h1 style={{ color: "#173525", margin: "20px 0 5px" }}>Gestión de eventos</h1>
-        <p style={{ color: "#64748b", marginTop: 0 }}>Administra eventos sociales y su relación con las canchas deportivas. Rol: {rol.toLowerCase()}.</p>
+        <h1 style={{ color: "#173525", margin: "20px 0 5px" }}>{esCliente ? "Eventos" : "Gestión de eventos"}</h1>
+        <p style={{ color: "#64748b", marginTop: 0 }}>
+          {esCliente
+            ? "Consulta los próximos eventos y las canchas donde se realizarán."
+            : `Administra eventos sociales y su relación con las canchas deportivas. Rol: ${rol.toLowerCase()}.`}
+        </p>
 
         {error && <div role="alert" style={{ background: "#fff1f2", border: "1px solid #fecdd3", color: "#9f1239", padding: "12px 16px", borderRadius: 8, margin: "18px 0" }}>⚠️ {error}</div>}
         {mensaje && <div role="status" style={{ background: "#ecfdf5", border: "1px solid #bbf7d0", color: "#166534", padding: "12px 16px", borderRadius: 8, margin: "18px 0" }}>✓ {mensaje}</div>}
 
         {/* ① CREAR / EDITAR — siempre arriba */}
-        <section ref={formRef} style={cardStyle} aria-labelledby="crear-title">
+        {!esCliente && <section ref={formRef} style={cardStyle} aria-labelledby="crear-title">
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
             <h2 id="crear-title" style={{ margin: 0, color: "#173525", fontSize: "1.15rem" }}>
               {mostrarFormulario ? (form.id ? `Editar evento #${form.id}` : "Nuevo evento") : "Crear un evento"}
@@ -458,7 +464,7 @@ export default function EventosPage() {
               Registra torneos, amistosos y actividades de las canchas. Al guardar se valida que no choque con otro evento ni con una reserva activa.
             </p>
           )}
-        </section>
+        </section>}
 
         {/* ② RESUMEN Y ESTADÍSTICAS */}
         <section style={cardStyle} aria-labelledby="resumen-title">
@@ -653,14 +659,20 @@ export default function EventosPage() {
                     <td style={tdStyle}>{(evento.horaInicio ?? "—").slice(0, 5)} – {(evento.horaFin ?? "—").slice(0, 5)}</td>
                     <td style={tdStyle}>{(evento.canchas ?? []).map(nombreCancha).join(", ") || "—"}</td>
                     <td style={tdStyle}>
-                      <select value={evento.estado ?? ""} onChange={(e) => cambiarEstado(evento, e.target.value)} style={{ ...inputStyle, marginTop: 0, padding: "4px 8px", fontSize: 12, fontWeight: 700, ...colorEstado(evento.estado ?? "") }}>
-                        {[evento.estado, ...(TRANSICIONES[evento.estado ?? ""] ?? [])].filter((estado): estado is string => Boolean(estado)).map((estado) => <option key={estado} value={estado}>{estado}</option>)}
-                      </select>
+                      {esCliente ? (
+                        <span style={{ ...colorEstado(evento.estado ?? ""), borderRadius: 999, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}>{evento.estado}</span>
+                      ) : (
+                        <select value={evento.estado ?? ""} onChange={(e) => cambiarEstado(evento, e.target.value)} style={{ ...inputStyle, marginTop: 0, padding: "4px 8px", fontSize: 12, fontWeight: 700, ...colorEstado(evento.estado ?? "") }}>
+                          {[evento.estado, ...(TRANSICIONES[evento.estado ?? ""] ?? [])].filter((estado): estado is string => Boolean(estado)).map((estado) => <option key={estado} value={estado}>{estado}</option>)}
+                        </select>
+                      )}
                     </td>
                     <td style={{ ...tdStyle, whiteSpace: "nowrap" }}>
                       <button type="button" onClick={() => setDetalle(evento)} style={{ background: "transparent", border: 0, color: "#146c43", cursor: "pointer", fontWeight: 600, marginRight: 10 }}>Ver</button>
-                      <button type="button" onClick={() => iniciarEdicion(evento)} style={{ background: "transparent", border: 0, color: "#1d4ed8", cursor: "pointer", fontWeight: 600, marginRight: 10 }}>Editar</button>
-                      <button type="button" onClick={() => eliminar(evento.id_evento)} style={{ background: "transparent", border: 0, color: "#b91c1c", cursor: "pointer", fontWeight: 600 }}>Eliminar</button>
+                      {!esCliente && <>
+                        <button type="button" onClick={() => iniciarEdicion(evento)} style={{ background: "transparent", border: 0, color: "#1d4ed8", cursor: "pointer", fontWeight: 600, marginRight: 10 }}>Editar</button>
+                        <button type="button" onClick={() => eliminar(evento.id_evento)} style={{ background: "transparent", border: 0, color: "#b91c1c", cursor: "pointer", fontWeight: 600 }}>Eliminar</button>
+                      </>}
                     </td>
                   </tr>
                 ))}
@@ -687,7 +699,7 @@ export default function EventosPage() {
               <dt style={{ fontWeight: 600 }}>Administrador</dt><dd style={{ margin: "0 0 10px" }}>{detalle.administrador?.nombres ?? detalle.administrador?.correo ?? "—"}</dd>
             </dl>
             <div style={{ display: "flex", gap: 10, marginTop: 12 }}>
-              <button type="button" onClick={() => { setDetalle(null); iniciarEdicion(detalle); }} style={buttonStyle}>Editar</button>
+              {!esCliente && <button type="button" onClick={() => { setDetalle(null); iniciarEdicion(detalle); }} style={buttonStyle}>Editar</button>}
               <button type="button" onClick={() => setDetalle(null)} style={buttonSecundario}>Cerrar</button>
             </div>
           </div>

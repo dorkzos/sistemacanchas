@@ -19,12 +19,15 @@ export class EventoController {
   create(@Body() dto: CreateEventoDto, @Req() req: RequestWithUser) { return this.eventoService.create(dto, req.user!.id); }
 
   @Get()
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO, UserRole.CLIENTE)
   findAll() { return this.eventoService.findAll(); }
 
   @Get('resumen')
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO, UserRole.CLIENTE)
   resumen(@Query() query: EventoQueryDto) { return this.eventoService.resumen(query.desde, query.hasta); }
 
   @Get(':id')
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO, UserRole.CLIENTE)
   findOne(@Param('id', ParseIntPipe) id: number) { return this.eventoService.findOne(id); }
 
   @Patch(':id')
