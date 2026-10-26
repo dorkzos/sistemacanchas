@@ -68,7 +68,7 @@ export class CanchaController {
 
   // RF-3: PATCH /canchas/:id/estado
   @Patch(':id/estado')
-  @Roles(UserRole.ADMINISTRADOR)
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
   updateEstado(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEstadoCanchaDto,

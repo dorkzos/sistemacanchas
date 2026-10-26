@@ -14,11 +14,10 @@ export const DIR_COMPROBANTES = resolve(
 );
 
 /**
- * Vercel limita el cuerpo de una función a 4,5 MB. Se deja margen para el
- * formulario multipart y se impone un máximo de 4 MB aunque la variable de
- * entorno configure un valor mayor.
+ * Se deja margen para las cabeceras del formulario multipart. En producción,
+ * Vercel puede rechazar archivos mayores antes de que la función los reciba.
  */
-const MAX_PERMITIDO_MB = 4;
+const MAX_PERMITIDO_MB = 0.75;
 const megasConfigurados = Number(process.env.MAX_UPLOAD_MB);
 const megas =
   Number.isFinite(megasConfigurados) && megasConfigurados > 0

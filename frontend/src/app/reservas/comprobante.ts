@@ -1,4 +1,6 @@
-export const TAMANO_MAX_COMPROBANTE_MB = 4;
+// Deja margen para las cabeceras del formulario multipart y evita que Vercel
+// rechace la petición antes de que llegue al backend.
+export const TAMANO_MAX_COMPROBANTE_MB = 0.75;
 export const TAMANO_MAX_COMPROBANTE =
   TAMANO_MAX_COMPROBANTE_MB * 1024 * 1024;
 
@@ -6,9 +8,8 @@ const DIMENSION_MAXIMA = 1800;
 const TIPOS_IMAGEN = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 /**
- * Vercel corta las peticiones de más de 4,5 MB antes de que lleguen al
- * backend. Las imágenes grandes se reducen en el navegador para que el
- * comprobante pueda llegar al servidor.
+ * Las imágenes grandes se reducen en el navegador para que el formulario
+ * multipart pueda atravesar el proxy de Vercel y llegar al servidor.
  */
 export async function prepararComprobante(archivo: File): Promise<File> {
   if (archivo.size <= TAMANO_MAX_COMPROBANTE) return archivo;
