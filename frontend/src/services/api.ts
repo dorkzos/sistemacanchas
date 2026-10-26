@@ -11,6 +11,7 @@ export type CanchaApi = {
   precio_hora: number;
   cubierta: string;
   estado: string;
+  imagen_url?: string | null;
 };
 
 export type HorarioApi = {
@@ -250,6 +251,9 @@ function adaptarCancha(item: ApiRecord): CanchaApi {
     precio_hora: Number(item.precioHora ?? item.precio_hora ?? 0),
     cubierta: String(item.cubierta ?? 'NO'),
     estado: String(item.estado ?? '').toLowerCase(),
+    imagen_url: item.imagenUrl == null && item.imagen_url == null
+      ? null
+      : String(item.imagenUrl ?? item.imagen_url),
   };
 }
 

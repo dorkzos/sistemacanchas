@@ -272,7 +272,7 @@ export default function LandingPage() {
                   <div className={styles.courtImageWrap}>
                     <Image
                       className={styles.courtImage}
-                      src={imagenDeCancha(cancha.tipo)}
+                      src={cancha.imagen_url || imagenDeCancha(cancha.tipo)}
                       alt={`Vista de una cancha de ${cancha.tipo || 'deporte'}`}
                       fill
                       sizes="(max-width: 680px) 100vw, (max-width: 1000px) 50vw, 360px"

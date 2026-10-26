@@ -198,12 +198,9 @@ function Ilustracion({ tipo }: { tipo: string }) {
 
 // Fotos de reemplazo por deporte: guárdalas en  public/canchas/
 const FOTOS: Record<string, string> = {
-  futbol: "/canchas/futbol.jpg",
-  basquet: "/canchas/basquet.jpg",
-  voley: "/canchas/voley.jpg",
-  tenis: "/canchas/tenis.jpg",
-  padel: "/canchas/padel.jpg",
-  otro: "/canchas/otro.jpg",
+  futbol: "/canchas/futbol.webp",
+  basquet: "/canchas/basquetbol.webp",
+  voley: "/canchas/voleibol.webp",
 };
 
 // Orden: 1) foto propia de la cancha (imagen_url)  2) foto por deporte  3) ilustración
