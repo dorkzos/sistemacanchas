@@ -12,11 +12,6 @@ import { prefijoApi } from './config/api-prefix';
 async function createApp() {
   const app = await NestFactory.create(AppModule);
 
-  // Permite recibir imágenes en base64 (el límite por defecto es de 100 KB)
-  app.use(json({ limit: '5mb' }));
-  app.use(urlencoded({ limit: '5mb', extended: true }));
-
-  app.setGlobalPrefix(prefijoApi());
   const configuredOrigins = process.env.FRONTEND_URL
     ?.split(',')
     .map((origin) => origin.trim())
@@ -35,6 +30,12 @@ async function createApp() {
       : true,
     credentials: true,
   });
+
+  // Permite recibir imágenes en base64 (el límite por defecto es de 100 KB)
+  app.use(json({ limit: '5mb' }));
+  app.use(urlencoded({ limit: '5mb', extended: true }));
+
+  app.setGlobalPrefix(prefijoApi());
 
   // RNF01: respeta @Exclude (por ejemplo password_hash) en entidades y DTOs.
   app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
