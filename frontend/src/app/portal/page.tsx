@@ -7,8 +7,8 @@ import { AuthService } from "@/services/api";
 
 type Usuario = { nombres?: string; correo?: string; rol?: string };
 const links = [
-  ["CLIENTE", [["Mi perfil", "/perfil"], ["Mis reservas", "/reservas"], ["Mis pagos", "/pagos"], ["Notificaciones", "/notificaciones"]]],
-  ["EMPLEADO", [["Mi perfil", "/perfil"], ["Directorio de clientes", "/directorio-clientes"], ["Reservas", "/reservas"], ["Eventos", "/eventos"], ["Reportes", "/reportes"], ["Notificaciones", "/notificaciones"]]],
+  ["CLIENTE", [["Mi perfil", "/perfil"], ["Canchas", "/catalogo-canchas"], ["Mis reservas", "/reservas"], ["Mis pagos", "/pagos"], ["Notificaciones", "/notificaciones"]]],
+  ["EMPLEADO", [["Mi perfil", "/perfil"], ["Directorio de clientes", "/directorio-clientes"], ["Canchas", "/catalogo-canchas"], ["Reservas", "/reservas"], ["Eventos", "/eventos"], ["Reportes", "/reportes"], ["Notificaciones", "/notificaciones"]]],
   ["ADMINISTRADOR", [["Mi perfil", "/perfil"], ["Usuarios", "/usuarios"], ["Canchas", "/gestion-canchas"], ["Reservas", "/reservas"], ["Pagos", "/pagos"], ["Eventos", "/eventos"], ["Reportes", "/reportes"], ["Analítica", "/analitica"], ["Notificaciones", "/notificaciones"]]],
 ] as const;
 
