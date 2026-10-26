@@ -101,8 +101,10 @@ export class AuthService {
       rol: usuario.rol,
     };
 
+    const token = this.jwtService.sign(payload);
     return {
-      token: this.jwtService.sign(payload),
+      token,
+      accessToken: token,
       usuario: await this.usersService.findOne(usuario.id),
     };
   }

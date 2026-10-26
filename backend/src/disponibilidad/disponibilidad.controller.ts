@@ -1,11 +1,12 @@
 import {
-  Controller,
-  Get,
-  Post,
-  Delete,
+  BadRequestException,
   Body,
+  Controller,
+  Delete,
+  Get,
   Param,
   ParseIntPipe,
+  Post,
   UseGuards,
 } from '@nestjs/common';
 import { DisponibilidadService } from './disponibilidad.service';
@@ -20,12 +21,25 @@ export class DisponibilidadController {
   constructor(private readonly disponibilidadService: DisponibilidadService) {}
 
   @Post()
-  @Roles(UserRole.ADMINISTRADOR)
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
   asignar(
     @Param('codCancha', ParseIntPipe) codCancha: number,
     @Body() dto: AsignarHorarioDto,
   ) {
-    return this.disponibilidadService.asignar(codCancha, dto.codHorario);
+    if (dto.codHorario) {
+      return this.disponibilidadService.asignar(codCancha, dto.codHorario);
+    }
+    if (!dto.diaSemana || !dto.horaInicio || !dto.horaFin) {
+      throw new BadRequestException(
+        'Envía codHorario o los datos de la franja: diaSemana, horaInicio y horaFin.',
+      );
+    }
+    return this.disponibilidadService.crearYAsignar(codCancha, {
+      diaSemana: dto.diaSemana,
+      horaInicio: dto.horaInicio,
+      horaFin: dto.horaFin,
+      activo: dto.activo,
+    });
   }
 
   @Get()
@@ -35,7 +49,7 @@ export class DisponibilidadController {
   }
 
   @Delete(':codHorario')
-  @Roles(UserRole.ADMINISTRADOR)
+  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
   quitar(
     @Param('codCancha', ParseIntPipe) codCancha: number,
     @Param('codHorario', ParseIntPipe) codHorario: number,

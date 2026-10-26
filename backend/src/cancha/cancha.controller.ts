@@ -38,9 +38,9 @@ export class CanchaController {
     return this.canchaService.create(dto);
   }
 
-  // RF-4 / RC-08: GET /canchas  (uso administrador/empleado)
+  // RF-4 / RC-08: GET /canchas (cualquier usuario autenticado)
   @Get()
-  @Roles(UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
+  @Roles(UserRole.CLIENTE, UserRole.ADMINISTRADOR, UserRole.EMPLEADO)
   findAll(@Query() filtro: FiltroCanchaDto) {
     return this.canchaService.findAll(filtro);
   }

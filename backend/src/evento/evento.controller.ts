@@ -1,8 +1,9 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { JwtAuthGuard, Roles, RolesGuard } from '../users/jwt-auth.guard';
 import { UserRole } from '../users/entities/user.entity';
 import { CreateEventoDto } from './dto/create-evento.dto';
+import { EventoQueryDto } from './dto/evento-query.dto';
 import { UpdateEventoDto } from './dto/update-evento.dto';
 import { EventoService } from './evento.service';
 
@@ -19,6 +20,9 @@ export class EventoController {
 
   @Get()
   findAll() { return this.eventoService.findAll(); }
+
+  @Get('resumen')
+  resumen(@Query() query: EventoQueryDto) { return this.eventoService.resumen(query.desde, query.hasta); }
 
   @Get(':id')
   findOne(@Param('id', ParseIntPipe) id: number) { return this.eventoService.findOne(id); }

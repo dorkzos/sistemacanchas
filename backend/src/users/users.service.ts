@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, Not, QueryFailedError, Repository } from 'typeorm';
+import { ILike, IsNull, Not, QueryFailedError, Repository } from 'typeorm';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User, UserEstado, UserRole } from './entities/user.entity';
@@ -463,5 +463,44 @@ export class UsersService {
     const usuario = await this.findEntityById(id);
     await this.userRepository.softRemove(usuario);
     return { message: 'Usuario eliminado correctamente' };
+  }
+
+  // ---------------------------------------------------------------------------
+  // RF07: recuperación de usuarios eliminados lógicamente (soft delete)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * RF07: restaura un usuario eliminado con soft delete. El UUID del usuario y
+   * todas las filas referenciadas (reservas, pagos, eventos, notificaciones)
+   * nunca se borran físicamente, por lo que al quitar `deleted_at` el usuario
+   * recupera su cuenta Y todas sus actividades al instante.
+   */
+  async restore(id: string): Promise<{ message: string }> {
+    const usuario = await this.userRepository.findOne({
+      where: { id },
+      withDeleted: true,
+    });
+
+    if (!usuario?.deleted_at) {
+      throw new NotFoundException(
+        'Usuario no encontrado o la cuenta no está eliminada',
+      );
+    }
+
+    await this.userRepository.restore(id);
+    return { message: 'Usuario recuperado correctamente' };
+  }
+
+  /**
+   * RF07: listado de usuarios eliminados lógicamente. Permite al Administrador
+   * revisar y recuperar cuentas retiradas.
+   */
+  async findDeleted(): Promise<Omit<User, 'password_hash'>[]> {
+    const usuarios = await this.userRepository.find({
+      where: { deleted_at: Not(IsNull()) },
+      withDeleted: true,
+      order: { apellido_paterno: 'ASC', nombres: 'ASC' },
+    });
+    return usuarios.map((usuario) => this.sinPasswordHash(usuario));
   }
 }

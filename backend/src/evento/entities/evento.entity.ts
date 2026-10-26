@@ -1,6 +1,7 @@
 import { Column, Entity, JoinColumn, JoinTable, ManyToMany, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Cancha } from '../../cancha/cancha.entity';
+import { EstadoEvento } from '../estado-evento.enum';
 
 @Entity('evento')
 export class Evento {
@@ -32,8 +33,8 @@ export class Evento {
   @Column({ name: 'hora_fin', type: 'time' })
   horaFin: string;
 
-  @Column({ type: 'varchar', length: 30, default: 'PROGRAMADO' })
-  estado: string;
+  @Column({ type: 'varchar', length: 30, default: EstadoEvento.PROGRAMADO })
+  estado: EstadoEvento;
 
   @ManyToMany(() => Cancha)
   @JoinTable({

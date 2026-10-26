@@ -1,3 +1,8 @@
+import {
+  ESTADOS_RESERVA_PENDIENTE_PAGO as ESTADOS_RESERVA_PENDIENTE_PAGO_RESERVA,
+  EstadoReserva,
+} from '../reserva/reserva.constants';
+
 export enum PagoEstado {
   PENDIENTE = 'PENDIENTE',
   APROBADO = 'APROBADO',
@@ -11,4 +16,9 @@ export enum PagoMetodo {
   TARJETA = 'TARJETA',
 }
 
-export const ESTADOS_RESERVA_PENDIENTE_PAGO = ['PENDIENTE', 'PENDIENTE_PAGO'] as const;
+/**
+ * Estados desde los que se admite un nuevo comprobante. Se mantiene el nombre
+ * histórico para no romper imports existentes.
+ */
+export const ESTADOS_RESERVA_PENDIENTE_PAGO: EstadoReserva[] =
+  ESTADOS_RESERVA_PENDIENTE_PAGO_RESERVA;

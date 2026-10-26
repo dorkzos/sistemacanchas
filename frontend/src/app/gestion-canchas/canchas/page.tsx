@@ -198,12 +198,9 @@ function Ilustracion({ tipo }: { tipo: string }) {
 
 // Fotos de reemplazo por deporte: guárdalas en  public/canchas/
 const FOTOS: Record<string, string> = {
-  futbol: "/canchas/futbol.jpg",
-  basquet: "/canchas/basquet.jpg",
-  voley: "/canchas/voley.jpg",
-  tenis: "/canchas/tenis.jpg",
-  padel: "/canchas/padel.jpg",
-  otro: "/canchas/otro.jpg",
+  futbol: "/canchas/futbol.webp",
+  basquet: "/canchas/basquetbol.webp",
+  voley: "/canchas/voleibol.webp",
 };
 
 // Orden: 1) foto propia de la cancha (imagen_url)  2) foto por deporte  3) ilustración
@@ -290,6 +287,8 @@ export default function CanchasPage() {
   const [guardando, setGuardando] = useState(false);
   const [eliminando, setEliminando] = useState<number | null>(null);
   const [mensaje, setMensaje] = useState("");
+  const [imagenArchivo, setImagenArchivo] = useState<File | null>(null);
+  const [quitarImagenPendiente, setQuitarImagenPendiente] = useState(false);
 
   const tiposCancha = Array.from(
     new Set(canchas.map((cancha) => cancha.tipo).filter(Boolean)),
@@ -351,7 +350,7 @@ export default function CanchasPage() {
     e.target.value = ""; // permite volver a elegir el mismo archivo
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setError("Selecciona un archivo de imagen (JPG, PNG, WEBP).");
       return;
     }
@@ -364,6 +363,8 @@ export default function CanchasPage() {
       setError("");
       const dataUrl = await leerImagen(file);
       setFormData((prev) => ({ ...prev, imagen_url: dataUrl }));
+      setImagenArchivo(file);
+      setQuitarImagenPendiente(false);
     } catch (err: unknown) {
       setError(
         err instanceof Error ? err.message : "Error al cargar la imagen.",
@@ -371,12 +372,17 @@ export default function CanchasPage() {
     }
   };
 
-  const quitarImagen = () =>
+  const quitarImagen = () => {
     setFormData((prev) => ({ ...prev, imagen_url: "" }));
+    setImagenArchivo(null);
+    setQuitarImagenPendiente(Boolean(canchaEditando?.imagen_url));
+  };
 
   const abrirModalCrear = () => {
     setCanchaEditando(null);
     setFormData({ ...FORM_VACIO });
+    setImagenArchivo(null);
+    setQuitarImagenPendiente(false);
     setError("");
     setMensaje("");
     setMostrarModal(true);
@@ -393,6 +399,8 @@ export default function CanchasPage() {
       estado: cancha.estado ?? "disponible",
       imagen_url: cancha.imagen_url ?? "",
     });
+    setImagenArchivo(null);
+    setQuitarImagenPendiente(false);
     setError("");
     setMensaje("");
     setMostrarModal(true);
@@ -411,6 +419,15 @@ export default function CanchasPage() {
       if (canchaEditando) {
         await CanchasService.update(canchaEditando.cod_cancha, formData);
 
+        if (imagenArchivo) {
+          await CanchasService.subirImagen(
+            canchaEditando.cod_cancha,
+            imagenArchivo,
+          );
+        } else if (quitarImagenPendiente) {
+          await CanchasService.quitarImagen(canchaEditando.cod_cancha);
+        }
+
         if (formData.estado !== canchaEditando.estado) {
           await CanchasService.updateEstado(
             canchaEditando.cod_cancha,
@@ -420,7 +437,10 @@ export default function CanchasPage() {
 
         setMensaje("Cancha actualizada correctamente.");
       } else {
-        await CanchasService.create(formData);
+        const creada = await CanchasService.create(formData);
+        if (imagenArchivo) {
+          await CanchasService.subirImagen(creada.cod_cancha, imagenArchivo);
+        }
         setMensaje("Cancha registrada correctamente.");
       }
 
@@ -1184,7 +1204,7 @@ export default function CanchasPage() {
                     {formData.imagen_url ? "Cambiar imagen" : "Subir imagen"}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp"
                       onChange={handleImagen}
                       style={{ display: "none" }}
                     />

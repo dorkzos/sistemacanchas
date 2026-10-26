@@ -34,11 +34,13 @@ CREATE TABLE IF NOT EXISTS tipo_cancha (
 CREATE TABLE IF NOT EXISTS cancha (
   cod_cancha serial PRIMARY KEY,
   nombre_cancha varchar(100) NOT NULL UNIQUE,
+  descripcion varchar(500),
   tipo_cancha varchar(50) NOT NULL,
   tipo_suelo varchar(50) NOT NULL,
   precio_hora numeric(10,2) NOT NULL CHECK (precio_hora >= 0),
   cubierta varchar(2) CHECK (cubierta IN ('SI', 'NO') OR cubierta IS NULL),
-  estado varchar(30) NOT NULL DEFAULT 'Disponible'
+  estado varchar(30) NOT NULL DEFAULT 'Disponible',
+  imagen_url text
 );
 
 CREATE TABLE IF NOT EXISTS horario (

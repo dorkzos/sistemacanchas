@@ -13,9 +13,9 @@ Integración de los módulos de usuarios, canchas, horarios, disponibilidad, res
 
 En una instalación nueva, extraer la carpeta `sistema-integrado` en una ruta local, conectarse a Internet y ejecutar `instalar_dependencias.bat`. El instalador usa Node.js 24 LTS si ya está disponible; de lo contrario, descarga el runtime oficial de Node 24 a `.runtime` y verifica su SHA-256, sin reemplazar ni modificar el Node global. Instala PostgreSQL 16 mediante WinGet solo cuando no encuentra ese servicio; después instala las dependencias bloqueadas, compila las aplicaciones y crea la configuración local. Para instalar PostgreSQL se requiere WinGet y permiso de administrador. Las instrucciones y recuperación de errores están en `INSTALACION_PC_SIN_DOCKER.md`.
 
-Después, ejecutar `iniciar_sistema.bat`. Este valida la conexión, las doce tablas y las migraciones vigentes (vencimiento de pagos y borrado lógico de usuarios), inicia las versiones de producción, espera que la API y la página de inicio de sesión respondan y abre la portada del sistema. No vuelve a aplicar el esquema ni el seed. Los registros se guardan en `logs`.
+Después, ejecutar `iniciar_sistema.bat`. Este valida la conexión, las doce tablas y las migraciones vigentes (vencimiento de pagos, borrado lógico de usuarios y flujo de reservas), inicia las versiones de producción, espera que la API y la página de inicio de sesión respondan y abre la portada del sistema. No vuelve a aplicar el esquema ni el seed. Los registros se guardan en `logs`.
 
-El ZIP portable no incluye `backend/.env`, `node_modules`, compilaciones ni una copia de la base de datos de otra computadora. El instalador crea una base local con datos de demostración cuando no existe; si ya existe una base válida, aplica únicamente las migraciones idempotentes que falten (`002_payment_deadline.sql` y `003_users_soft_delete.sql`), conserva las filas y el resto del esquema y agrega de forma idempotente solo las cuentas internas de prueba. Los datos reales requieren un respaldo y una restauración independientes.
+El ZIP portable no incluye `backend/.env`, `node_modules`, compilaciones ni una copia de la base de datos de otra computadora. El instalador crea una base local con datos de demostración cuando no existe; si ya existe una base válida, aplica únicamente las migraciones idempotentes que falten (`002_payment_deadline.sql`, `003_users_soft_delete.sql` y `004_reservation_workflow.sql`), conserva las filas y el resto del esquema y agrega de forma idempotente solo las cuentas internas de prueba. Los datos reales requieren un respaldo y una restauración independientes.
 
 
 ### Ejecución manual (solo si no se usa el instalador)
@@ -60,8 +60,9 @@ Los dos scripts usan Node.js 24, reservan los puertos 3000 (API) y 3001 (fronten
 - `/login` y `/registro`: autenticación y registro público de clientes.
 - `/portal`: menú adaptado al rol autenticado.
 - `/gestion-canchas`: canchas, horarios, disponibilidad y acceso a analítica.
-- `/reservas`: solicitud y cancelación para clientes; consulta para personal autorizado.
-- `/pagos`: selección de reservas pendientes, saldo, historial filtrable, simulación de pago, confirmación transaccional y comprobante imprimible.
+- `/reservas`: solicitud, disponibilidad por fecha, cancelación y carga del comprobante para clientes; consulta para personal autorizado.
+- `/pagos`: verificación manual de comprobantes para personal, selección de reservas pendientes, saldo, historial filtrable, simulación de pago y comprobante imprimible.
+- `/gestion-canchas/disponibilidad`: franjas semanales por cancha para Administrador y Empleado.
 - `/eventos`: alta y eliminación de eventos para Administrador y Empleado.
 - `/reportes` y `/notificaciones`: consulta de reportes y avisos propios.
 - `/analitica`: dashboard y consultas predictivas exclusivas del Administrador.
@@ -81,7 +82,7 @@ Desde `frontend`:
 npm run build
 ```
 
-La base inicial se crea con `backend/db/init/001_schema.sql`; las migraciones `002_payment_deadline.sql` y `003_users_soft_delete.sql` añaden, respectivamente, el vencimiento de pago y el borrado lógico para bases existentes, sin reemplazar filas previas. El instalador verifica y aplica solo las que falten. El gateway de pagos es simulado y no procesa transacciones bancarias reales.
+La base inicial se crea con `backend/db/init/001_schema.sql`; las migraciones `002_payment_deadline.sql`, `003_users_soft_delete.sql` y `004_reservation_workflow.sql` añaden, respectivamente, el vencimiento de pago, el borrado lógico y el flujo de reservas con comprobantes, verificación y constancia inmutable, sin reemplazar filas previas. El instalador verifica y aplica solo las que falten. El gateway de pagos es simulado y no procesa transacciones bancarias reales.
 
 ### Datos de demostración
 

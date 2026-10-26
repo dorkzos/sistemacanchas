@@ -1,0 +1,33 @@
+name: Sincronizar repositorio original
+
+on:
+  schedule:
+    # GitHub ejecuta los cron en UTC. Revisa el repositorio original cada 15 minutos.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sincronizar main con el repositorio original
+    # Este flujo puede existir en upstream, pero solo debe ejecutarse en el fork
+    # conectado a Vercel.
+    if: github.repository == 'EliasBeltran/sistemacanchas'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Ejecutar la sincronizacion nativa de GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
+        run: |
+          gh api \
+            --method POST \
+            "repos/${GITHUB_REPOSITORY}/merge-upstream" \
+            -f branch=main

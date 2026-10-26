@@ -25,6 +25,7 @@ $requiredFiles = @(
   'backend\package-lock.json',
   'backend\db\migrations\002_payment_deadline.sql',
   'backend\db\migrations\003_users_soft_delete.sql',
+  'backend\db\migrations\004_reservation_workflow.sql',
   'backend\db\seed\002_usuarios_demo_adicionales.sql',
   'backend\db\seed\003_usuarios_originales.sql',
   'backend\db\seed\004_usuarios_demo_phone_numbers.sql',
