@@ -42,10 +42,20 @@ function formatoFecha(fecha: Date) {
   return `${anio}-${mes}-${dia}`;
 }
 
-function fechaInicial() {
-  const fecha = new Date();
-  fecha.setDate(fecha.getDate() - 30);
-  return formatoFecha(fecha);
+function mesActual() {
+  return formatoFecha(new Date()).slice(0, 7);
+}
+
+function rangoMes(mes: string) {
+  const [anio, numeroMes] = mes.split("-").map(Number);
+  const ultimoDia = new Date(Date.UTC(anio, numeroMes, 0)).getUTCDate();
+  return { desde: `${mes}-01`, hasta: `${mes}-${String(ultimoDia).padStart(2, "0")}` };
+}
+
+function nombreMes(fecha: string) {
+  const mes = fecha.slice(0, 7);
+  const nombre = new Date(`${mes}-01T00:00:00Z`).toLocaleDateString("es-BO", { month: "long", year: "numeric", timeZone: "UTC" });
+  return nombre.charAt(0).toUpperCase() + nombre.slice(1);
 }
 
 function moneda(valor: unknown) {
@@ -111,9 +121,8 @@ function Barras({
 
 export default function AnaliticaPage() {
   const router = useRouter();
-  const [desde, setDesde] = useState(fechaInicial);
-  const [hasta, setHasta] = useState(() => formatoFecha(new Date()));
-  const [periodo, setPeriodo] = useState(() => ({ desde: fechaInicial(), hasta: formatoFecha(new Date()) }));
+  const [mes, setMes] = useState(mesActual);
+  const [periodo, setPeriodo] = useState(() => rangoMes(mesActual()));
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [predictivos, setPredictivos] = useState<Predictivos | null>(null);
   const [canchas, setCanchas] = useState<GraficoCancha[]>([]);
@@ -311,8 +320,8 @@ export default function AnaliticaPage() {
       pdf.setTextColor(...gris);
       pdf.text("Resumen ejecutivo del comportamiento del sistema", margen, y + 15);
       y += 26;
-      texto(`Período analizado: ${periodo.desde} - ${periodo.hasta}`, 9, true);
-      texto(`Comparación: ${dashboard.periodoAnterior.desde} - ${dashboard.periodoAnterior.hasta}`, 8, false, gris);
+      texto(`Mes analizado: ${nombreMes(periodo.desde)}`, 9, true);
+      texto(`Comparación: ${nombreMes(dashboard.periodoAnterior.desde)}`, 8, false, gris);
 
       seccion("Indicadores principales");
       tarjeta(margen, "Reservas confirmadas", numero(dashboard.indicadores.reservas), cambio(dashboard.comparacion.reservas.variacionPorcentual), verde);
@@ -348,7 +357,7 @@ export default function AnaliticaPage() {
 
       seccion("Notas metodológicas");
       texto("Las cifras históricas usan los registros disponibles. Las proyecciones usan promedios simples y no garantizan resultados futuros. Los pagos corresponden al simulador del sistema.", 8, false, gris);
-      pdf.save(`analitica-${periodo.desde}-${periodo.hasta}.pdf`);
+      pdf.save(`analitica-${periodo.desde.slice(0, 7)}.pdf`);
     } catch {
       setError("No se pudo generar el PDF de analítica.");
     } finally {
@@ -377,13 +386,12 @@ export default function AnaliticaPage() {
           <div>
             <p className={styles.eyebrow}>PANEL DEL ADMINISTRADOR</p>
             <h1>Analítica de datos</h1>
-            <p className={styles.subtitle}>Indicadores y comportamiento del sistema según el período seleccionado.</p>
+            <p className={styles.subtitle}>Indicadores y comportamiento del sistema por mes.</p>
           </div>
           <div className={styles.headerActions}>
-            <form className={styles.filters} onSubmit={(event) => { event.preventDefault(); if (desde && hasta && desde <= hasta) setPeriodo({ desde, hasta }); else setError("Selecciona un rango válido: la fecha inicial no puede ser posterior a la final."); }}>
-              <label>Desde<input type="date" value={desde} max={hasta || undefined} onChange={(event) => setDesde(event.target.value)} /></label>
-              <label>Hasta<input type="date" value={hasta} min={desde || undefined} onChange={(event) => setHasta(event.target.value)} /></label>
-              <button className={styles.updateButton} type="submit" disabled={loading || !desde || !hasta || desde > hasta}>
+              <form className={styles.filters} onSubmit={(event) => { event.preventDefault(); if (mes) setPeriodo(rangoMes(mes)); else setError("Selecciona un mes válido."); }}>
+                <label>Mes analizado<input type="month" value={mes} max={mesActual()} onChange={(event) => setMes(event.target.value)} /></label>
+                <button className={styles.updateButton} type="submit" disabled={loading || !mes}>
                 {loading ? "Actualizando…" : "Actualizar"}
               </button>
             </form>
@@ -409,7 +417,7 @@ export default function AnaliticaPage() {
             <section className={styles.insights} aria-labelledby="insights-title">
               <div className={styles.sectionHeading}>
                 <div><p className={styles.eyebrow}>LECTURA DEL PERÍODO</p><h2 id="insights-title">Resumen del período</h2></div>
-                <span className={styles.periodTag}>{dashboard.periodoAnterior.desde} — {dashboard.periodoAnterior.hasta}</span>
+                <span className={styles.periodTag}>vs. {nombreMes(dashboard.periodoAnterior.desde)}</span>
               </div>
               <p className={styles.summaryText}>
                 {dashboard.comparacion.reservas.variacionPorcentual === null
@@ -464,7 +472,7 @@ export default function AnaliticaPage() {
                 {!!pagos?.datos.length && <div className={styles.dataFootnote}>Montos por estado: {pagos.datos.map((fila) => `${fila.estado ?? '—'}: ${moneda(fila.monto)}`).join(" · ")}</div>}
               </article>
               <article className={styles.panel}>
-                <div className={styles.panelHeading}><div><p className={styles.eyebrow}>CLIENTES</p><h2>Uso del sistema</h2></div><span className={styles.panelUnit}>{periodo?.desde} — {periodo?.hasta}</span></div>
+                <div className={styles.panelHeading}><div><p className={styles.eyebrow}>CLIENTES</p><h2>Uso del sistema</h2></div><span className={styles.panelUnit}>{nombreMes(periodo.desde)}</span></div>
                 {clientes ? (
                   <div className={styles.clientSummary}>
                     <div><strong>{numero(clientes.clientesActivos)}</strong><span>clientes con reservas en el período</span></div>

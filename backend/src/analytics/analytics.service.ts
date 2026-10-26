@@ -30,16 +30,13 @@ export class AnalyticsService {
     return { desde, hasta };
   }
 
-  private fechaRelativa(fecha: string, dias: number): string {
-    const resultado = new Date(`${fecha}T00:00:00Z`);
-    resultado.setUTCDate(resultado.getUTCDate() + dias);
-    return resultado.toISOString().slice(0, 10);
-  }
-
   private periodoAnterior(rango: RangoAnalitico): RangoAnalitico {
-    const dias = Math.ceil((Date.parse(rango.hasta) - Date.parse(rango.desde)) / 86400000) + 1;
-    const hasta = this.fechaRelativa(rango.desde, -1);
-    return { desde: this.fechaRelativa(hasta, -(dias - 1)), hasta };
+    const inicio = new Date(`${rango.desde}T00:00:00Z`);
+    const anio = inicio.getUTCFullYear();
+    const mes = inicio.getUTCMonth();
+    const desde = new Date(Date.UTC(anio, mes - 1, 1)).toISOString().slice(0, 10);
+    const hasta = new Date(Date.UTC(anio, mes, 0)).toISOString().slice(0, 10);
+    return { desde, hasta };
   }
 
   private async consulta<T>(sql: string, parametros: unknown[] = []): Promise<T[]> {
